@@ -1,5 +1,5 @@
 /**
- * "Since 14 Nov: avg price −8%, 3 new sellers, verdict Wait → Enter" — shown
+ * "Since 14 Nov: avg price −8%, 3 new sellers, verdict Wait → Enter", shown
  * above a report when the same keyword + market was analyzed before.
  */
 import { Link } from "react-router";

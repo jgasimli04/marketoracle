@@ -1,0 +1,235 @@
+/**
+ * Synthesized sound cues: bells, a warm pad and a soft timpani in a generated reverb hall.
+ * No audio files: everything is built with Web Audio at play time, so it costs nothing until
+ * the first cue. The context is created lazily inside a user gesture (the Analyze click),
+ * which is what browsers need before they allow audio.
+ *
+ * Cues are reserved for moments that matter (start, each source landing, the verdict),
+ * never for every click, so they stay special. Muting is per device (localStorage).
+ */
+import { useEffect, useState } from "react";
+import type { VerdictTone } from "~/components/dashboard/verdictTheme";
+
+const STORAGE_KEY = "mo-sound";
+const CHANGE_EVENT = "mo-sound-change";
+const MASTER_VOLUME = 0.42;
+
+type Engine = { ctx: AudioContext; out: GainNode; hall: GainNode };
+let engine: Engine | null = null;
+
+export function isSoundEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setSoundEnabled(on: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
+  } catch {
+    /* private mode: the toggle still works for this page view */
+  }
+  window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+}
+
+/** Current preference; false during SSR, then the stored value after hydration. */
+export function useSoundEnabled(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const sync = () => setOn(isSoundEnabled());
+    sync();
+    window.addEventListener(CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  return [on, setSoundEnabled];
+}
+
+function getEngine(): Engine | null {
+  if (typeof window === "undefined" || !isSoundEnabled()) return null;
+  if (engine) {
+    if (engine.ctx.state === "suspended") void engine.ctx.resume().catch(() => {});
+    return engine;
+  }
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+
+  const ctx = new Ctor();
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -14;
+  limiter.ratio.value = 6;
+  limiter.connect(ctx.destination);
+
+  const out = ctx.createGain();
+  out.gain.value = MASTER_VOLUME;
+  out.connect(limiter);
+
+  // Generated hall: three seconds of decaying stereo noise.
+  const verb = ctx.createConvolver();
+  const len = Math.floor(ctx.sampleRate * 3);
+  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2;
+  }
+  verb.buffer = ir;
+  const hall = ctx.createGain();
+  hall.gain.value = 0.55;
+  hall.connect(verb);
+  verb.connect(out);
+
+  engine = { ctx, out, hall };
+  return engine;
+}
+
+const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+
+/** Route a voice to the dry bus and the hall. */
+function send(e: Engine, node: AudioNode, wet: number) {
+  node.connect(e.out);
+  const g = e.ctx.createGain();
+  g.gain.value = wet;
+  node.connect(g);
+  g.connect(e.hall);
+}
+
+/** Struck bell: inharmonic partials, each fading faster than the one below. */
+function bell(e: Engine, at: number, midi: number, level = 0.22, decay = 2.4) {
+  const { ctx } = e;
+  const bus = ctx.createGain();
+  send(e, bus, 0.7);
+  const f = hz(midi);
+  for (const [ratio, amp] of [[1, 1], [2, 0.42], [3.01, 0.22], [4.2, 0.12], [5.43, 0.06]] as const) {
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = f * ratio;
+    const g = ctx.createGain();
+    const d = decay / Math.sqrt(ratio);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(level * amp, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+    osc.connect(g).connect(bus);
+    osc.start(at);
+    osc.stop(at + d + 0.05);
+  }
+}
+
+/** Warm string pad: detuned saws behind a lowpass that opens as it swells. */
+function pad(e: Engine, at: number, notes: number[], dur: number, level = 0.06, bright = 2200) {
+  const { ctx } = e;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 0.7;
+  filter.frequency.setValueAtTime(bright * 0.25, at);
+  filter.frequency.exponentialRampToValueAtTime(bright, at + dur * 0.5);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(level, at + Math.min(0.5, dur * 0.35));
+  g.gain.setValueAtTime(level, at + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  filter.connect(g);
+  send(e, g, 0.9);
+  for (const n of notes) {
+    for (const cents of [-7, 7]) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.value = hz(n);
+      osc.detune.value = cents;
+      osc.connect(filter);
+      osc.start(at);
+      osc.stop(at + dur + 0.05);
+    }
+  }
+}
+
+/** Soft timpani: a low sine that drops into pitch, with a felt-mallet thump. */
+function boom(e: Engine, at: number, midi: number, level = 0.5) {
+  const { ctx } = e;
+  const osc = ctx.createOscillator();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(hz(midi) * 1.6, at);
+  osc.frequency.exponentialRampToValueAtTime(hz(midi), at + 0.12);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(level, at + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 1.8);
+  osc.connect(g);
+  send(e, g, 0.35);
+  osc.start(at);
+  osc.stop(at + 1.9);
+}
+
+function play(score: (e: Engine, t: number) => void) {
+  const e = getEngine();
+  if (!e) return;
+  score(e, e.ctx.currentTime + 0.03);
+}
+
+// ================================================
+// CUES
+// ================================================
+
+// Ascending pentatonic over C, one step per source that lands.
+const TICK_SCALE = [79, 81, 84, 86, 88, 91];
+let tickStep = 0;
+
+export const sound = {
+  /** Analysis started: a low swell rising under a single bell. */
+  start() {
+    tickStep = 0;
+    play((e, t) => {
+      pad(e, t, [36, 43, 48], 1.8, 0.045, 1400);
+      bell(e, t + 0.05, 72, 0.12, 2.8);
+    });
+  },
+
+  /** One data source answered: the next bell up the scale. */
+  tick() {
+    const note = TICK_SCALE[Math.min(tickStep++, TICK_SCALE.length - 1)];
+    play((e, t) => bell(e, t, note, 0.1, 1.6));
+  },
+
+  /** The verdict lands. Each verdict has its own chord, so you can hear the answer. */
+  reveal(tone: VerdictTone) {
+    play((e, t) => {
+      if (tone === "ENTER") {
+        // C major, rising arpeggio to the octave: triumphant.
+        boom(e, t, 36, 0.55);
+        pad(e, t, [48, 55, 64, 67], 3.2, 0.055, 3200);
+        [60, 64, 67, 72, 76, 79].forEach((n, i) => bell(e, t + 0.08 + i * 0.085, n, 0.16, 2.8));
+      } else if (tone === "WAIT") {
+        // D suspended: poised, unresolved.
+        boom(e, t, 38, 0.4);
+        pad(e, t, [50, 55, 57, 62], 3, 0.05, 2000);
+        [62, 67, 69, 74].forEach((n, i) => bell(e, t + 0.1 + i * 0.13, n, 0.13, 2.6));
+      } else {
+        // A minor, falling: grave but calm, not an alarm.
+        boom(e, t, 33, 0.6);
+        pad(e, t, [45, 52, 57, 60], 3.4, 0.055, 1200);
+        [69, 64, 60, 57].forEach((n, i) => bell(e, t + 0.15 + i * 0.18, n, 0.12, 3));
+      }
+    });
+  },
+
+  /** A batch finished (store scan): a quick bright flourish. */
+  complete() {
+    play((e, t) => {
+      pad(e, t, [55, 62, 67, 71], 2.2, 0.045, 2600);
+      [67, 71, 74, 79].forEach((n, i) => bell(e, t + i * 0.07, n, 0.13, 2.2));
+    });
+  },
+
+  /** Something failed: two low notes stepping down, quiet. */
+  error() {
+    play((e, t) => {
+      bell(e, t, 57, 0.11, 1.4);
+      bell(e, t + 0.16, 52, 0.11, 1.8);
+    });
+  },
+};

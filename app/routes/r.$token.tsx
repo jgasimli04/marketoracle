@@ -9,6 +9,7 @@ import { useLoaderData } from "react-router";
 import { getSharedAnalysis } from "../services/history.server";
 import { Lockup } from "~/components/brand";
 import { Results } from "~/components/dashboard/Results";
+import { useVerdictTheme } from "~/components/dashboard/verdictTheme";
 import { ReadOnlyContext } from "~/components/dashboard/reportView";
 import { countryLabel, formatDate } from "~/components/dashboard/history";
 
@@ -25,7 +26,7 @@ export const headers: HeadersFunction = () => ({
 });
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => [
-  { title: data ? `${data.analysis.meta.keyword} · MarketOracle report` : "Report unavailable · MarketOracle" },
+  { title: data ? `${data.analysis.meta.keyword} · Oraken report` : "Report unavailable · Oraken" },
   { name: "robots", content: "noindex, nofollow" },
 ];
 
@@ -48,6 +49,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 export default function SharedReport() {
   const { analysis, createdAt } = useLoaderData<typeof loader>();
   const { keyword, country } = analysis.meta;
+  useVerdictTheme(analysis.recommendations.action);
 
   return (
     <Shell>
@@ -72,7 +74,7 @@ export default function SharedReport() {
         <a href="/how-we-score" className="font-medium text-accent-text hover:underline">
           How we score
         </a>
-        . Made with MarketOracle.
+        . Made with Oraken.
       </p>
     </Shell>
   );

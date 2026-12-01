@@ -1,5 +1,5 @@
 /**
- * MarketOracle — a saved analysis, re-rendered from History.
+ * Oraken: a saved analysis, re-rendered from History.
  */
 
 import type { LoaderFunctionArgs } from "react-router";
@@ -9,6 +9,7 @@ import { authenticate } from "../shopify.server";
 import { findPreviousRun, getAnalysis, shareUrl } from "../services/history.server";
 import { AppHeader } from "~/components/dashboard/AppHeader";
 import { Results } from "~/components/dashboard/Results";
+import { useVerdictTheme } from "~/components/dashboard/verdictTheme";
 import { RunDiffCard } from "~/components/dashboard/RunDiff";
 import { snapshotOf } from "~/lib/diff";
 import { countryLabel, formatDate } from "~/components/dashboard/history";
@@ -28,12 +29,14 @@ export default function SavedReport() {
   const { id, analysis, createdAt, previous, shareUrl: liveShareUrl } = useLoaderData<typeof loader>();
   const { keyword, country } = analysis.meta;
   const navigate = useNavigate();
+  // Same verdict-colored theme as a fresh report on the Analyze page.
+  useVerdictTheme(analysis.recommendations.action);
   // Related keywords open a fresh analysis on the Analyze page (run=1 starts it right away).
   const explore = (k: string) =>
     navigate(`/app?keyword=${encodeURIComponent(k)}&country=${country.toLowerCase()}&run=1`);
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-12 sm:px-6 sm:pt-8 sm:pb-16">
         <AppHeader />
 
@@ -76,7 +79,7 @@ export default function SavedReport() {
 
 export function ErrorBoundary() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-12 sm:px-6 sm:pt-8">
         <AppHeader />
         <div className="grid justify-items-start gap-3">

@@ -1,10 +1,11 @@
 /**
- * Analysis history — persists completed reports per shop (Prisma / SQLite).
+ * Analysis history: persists completed reports per shop (Prisma / SQLite).
  */
 
 import { randomBytes } from "node:crypto";
 import prisma from "../db.server";
 import type { ComprehensiveAnalysis } from "./analyze.server";
+import { redactAnalysis } from "./redact.server";
 import { snapshotOf } from "~/lib/diff";
 import type { RunSnapshot } from "~/lib/diff";
 
@@ -120,6 +121,53 @@ export async function listAnalyses(
   };
 }
 
+export interface HistoryOverview {
+  total: number;
+  lastWeek: number;
+  niches: number;
+  avgScore: number | null;
+  verdicts: Record<Verdict, number>;
+}
+
+/** Store-wide numbers for the stat cards above the History list (ignores filters). */
+export async function historyOverview(shop: string): Promise<HistoryOverview> {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [agg, lastWeek, pairs, verdicts] = await Promise.all([
+    prisma.analysis.aggregate({ where: { shop }, _count: { _all: true }, _avg: { overallScore: true } }),
+    prisma.analysis.count({ where: { shop, createdAt: { gte: weekAgo } } }),
+    prisma.analysis.groupBy({ by: ["keyword", "country"], where: { shop } }),
+    countByVerdict(shop),
+  ]);
+  // Keyword case and market-code case vary between runs; count them as one niche.
+  const niches = new Set(pairs.map((p) => nicheKey(p.keyword, p.country))).size;
+  return {
+    total: agg._count._all,
+    lastWeek,
+    niches,
+    avgScore: agg._avg.overallScore,
+    verdicts,
+  };
+}
+
+/** Reports per verdict under the current search and market filter (verdict filter ignored), for the History tabs. */
+export async function countByVerdict(
+  shop: string,
+  opts: { q?: string; country?: string } = {},
+): Promise<Record<Verdict, number>> {
+  const groups = await prisma.analysis.groupBy({
+    by: ["action"],
+    where: {
+      shop,
+      ...(opts.q ? { keyword: { contains: opts.q } } : {}),
+      ...(opts.country ? { country: { in: countryVariants(opts.country) } } : {}),
+    },
+    _count: { _all: true },
+  });
+  const counts: Record<Verdict, number> = { ENTER: 0, WAIT: 0, AVOID: 0 };
+  for (const g of groups) if (g.action in counts) counts[g.action as Verdict] = g._count._all;
+  return counts;
+}
+
 /** Every report matching the History filters, newest first, for CSV export. */
 export async function listAnalysesForExport(
   shop: string,
@@ -158,7 +206,7 @@ export async function getAnalysis(
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     shareToken: row.shareToken,
-    analysis: JSON.parse(row.result) as ComprehensiveAnalysis,
+    analysis: redactAnalysis(JSON.parse(row.result) as ComprehensiveAnalysis),
   };
 }
 
@@ -190,24 +238,6 @@ export async function findPreviousRun(
   const row = await prisma.analysis.findUnique({ where: { id: hit.id } });
   if (!row) return null;
   return { id: row.id, ...snapshotOf(JSON.parse(row.result) as ComprehensiveAnalysis, row.createdAt.toISOString()) };
-}
-
-export const MAX_COMPARE = 3;
-
-/** Reports to show side by side, in the order requested. Unknown or foreign ids are skipped. */
-export async function getAnalysesForCompare(
-  shop: string,
-  ids: string[],
-): Promise<{ id: string; createdAt: string; analysis: ComprehensiveAnalysis }[]> {
-  const wanted = [...new Set(ids)].slice(0, MAX_COMPARE);
-  if (!wanted.length) return [];
-  const rows = await prisma.analysis.findMany({ where: { shop, id: { in: wanted } } });
-  return wanted.flatMap((id) => {
-    const row = rows.find((r) => r.id === id);
-    return row
-      ? [{ id: row.id, createdAt: row.createdAt.toISOString(), analysis: JSON.parse(row.result) as ComprehensiveAnalysis }]
-      : [];
-  });
 }
 
 // ================================================
@@ -245,7 +275,7 @@ export async function getSharedAnalysis(
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) return null;
   const row = await prisma.analysis.findUnique({ where: { shareToken: token } });
   if (!row) return null;
-  return { createdAt: row.createdAt.toISOString(), analysis: JSON.parse(row.result) as ComprehensiveAnalysis };
+  return { createdAt: row.createdAt.toISOString(), analysis: redactAnalysis(JSON.parse(row.result) as ComprehensiveAnalysis) };
 }
 
 export interface RecentSearch {

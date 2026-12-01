@@ -1,6 +1,6 @@
 /**
- * MarketOracle brand components (Oraken identity), styled with Tailwind.
- * Spec: docs/brand/MarketOracle-Brand-Technical-Spec.md
+ * Oraken brand components (Oraken identity), styled with Tailwind.
+ * Spec: docs/brand/Oraken-Brand-Technical-Spec.md
  *
  * NOTE: <OrakenMark> is a vector approximation traced from the brand board.
  * Replace it with the designer's symbol.svg once delivered (spec §4.3, §14.1).
@@ -62,14 +62,14 @@ export function OrakenMark({ size = 32, color = "currentColor", animated = false
 export function Lockup({ size = 36 }: { size?: number }) {
   return (
     <span className="inline-flex items-center gap-3 text-foreground">
-      <OrakenMark size={size} title="Oraken" />
-      <span className="text-xl font-medium tracking-[-0.01em]">MarketOracle</span>
+      <OrakenMark size={size} />
+      <span className="text-xl font-medium tracking-[-0.01em]">Oraken</span>
     </span>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Direction chevrons — colour is always paired with a chevron/sign    */
+/* Direction chevrons: colour is always paired with a chevron/sign    */
 /* ------------------------------------------------------------------ */
 
 export type Direction = "strong-up" | "up" | "flat" | "down";
@@ -169,8 +169,8 @@ export function ScoreRing({
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
         <defs>
           <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#3386FF" />
-            <stop offset="100%" stopColor="#3351FF" />
+            <stop offset="0%" stopColor="var(--sky)" />
+            <stop offset="100%" stopColor="var(--electric)" />
           </linearGradient>
         </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} />
@@ -257,8 +257,8 @@ export function BrandChart({
     <svg className="block h-auto w-full overflow-visible" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel}>
       <defs>
         <linearGradient id={`f${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3351FF" stopOpacity={0.25} />
-          <stop offset="100%" stopColor="#3351FF" stopOpacity={0} />
+          <stop offset="0%" stopColor="var(--electric)" stopOpacity={0.25} />
+          <stop offset="100%" stopColor="var(--electric)" stopOpacity={0} />
         </linearGradient>
       </defs>
 
@@ -284,7 +284,7 @@ export function BrandChart({
         className="chart-line"
         d={line}
         fill="none"
-        stroke="#3351FF"
+        stroke="var(--electric)"
         strokeWidth={2}
         strokeLinejoin="round"
         strokeLinecap="round"
@@ -292,7 +292,7 @@ export function BrandChart({
       />
 
       {coords.map(([cx, cy], i) => {
-        const fill = i === peak ? "#3386FF" : i === 0 ? "var(--foreground)" : "#3351FF";
+        const fill = i === peak ? "var(--sky)" : i === 0 ? "var(--foreground)" : "var(--electric)";
         const prev = i ? points[i - 1].value : null;
         const dir: Direction | null =
           prev === null ? null : points[i].value > prev ? "up" : points[i].value < prev ? "down" : "flat";

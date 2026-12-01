@@ -1,5 +1,5 @@
 -- ================================================
--- Market Oracle Database Schema
+-- Oraken Database Schema
 -- PostgreSQL + TimescaleDB
 -- Linear Regression for Price Forecasting
 -- Author: Javad Gasimli

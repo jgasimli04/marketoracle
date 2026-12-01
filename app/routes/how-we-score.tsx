@@ -8,10 +8,10 @@ import { Lockup } from "~/components/brand";
 import { ScoringGuide } from "~/components/dashboard/ScoringGuide";
 
 export const meta: MetaFunction = () => [
-  { title: "How we score · MarketOracle" },
+  { title: "How we score · Oraken" },
   {
     name: "description",
-    content: "How MarketOracle turns prices, search demand and news into scores and an Enter, Wait or Avoid verdict.",
+    content: "How Oraken turns prices, search demand and news into scores and an Enter, Wait or Avoid verdict.",
   },
 ];
 
@@ -25,7 +25,7 @@ export default function PublicHowWeScore() {
         <div className="mb-6 grid max-w-[640px] gap-2">
           <h1 className="text-[32px] leading-10 font-bold tracking-[-0.02em]">How we score</h1>
           <p className="text-lg text-muted-foreground">
-            Every number in a MarketOracle report, worked out in the open. Signals, not guarantees.
+            Every number in a Oraken report, worked out in the open. Signals, not guarantees.
           </p>
         </div>
         <ScoringGuide />

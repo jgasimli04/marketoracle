@@ -4,7 +4,7 @@
  */
 
 import { priceRange, pts } from "~/lib/report";
-import type { ScoreExplanation, ScorePart, SourceChecks } from "~/lib/report";
+import type { ScoreExplanation, ScoreFactors, ScorePart, SourceChecks } from "~/lib/report";
 import { isBigPlayer } from "~/lib/marketplaces";
 
 //types
@@ -56,7 +56,8 @@ export interface NicheAnalysis {
     country: string;
     analyzedAt: string;
     signalCount: number;
-    creditsUsed: number;
+    /** Data-supplier credits this run cost. Server only. */
+    creditsUsed?: number;
     /** Set by the orchestrator: whether each Google source answered, and when. */
     sources?: Pick<SourceChecks, "shopping" | "search">;
   };
@@ -71,6 +72,7 @@ export interface NicheAnalysis {
    * The arithmetic behind each score. Competition is explained as ease
    * (100 − scores.competition), which is how the report shows it.
    * Missing on reports saved before explanations existed.
+   * SERVER ONLY: redact.server.ts swaps it for `factors` before a report leaves the server.
    */
   explain?: {
     overall: ScoreExplanation;
@@ -79,6 +81,8 @@ export interface NicheAnalysis {
     competitionEase: ScoreExplanation;
     priceHealth: ScoreExplanation;
   };
+  /** Browser-safe version of `explain`: inputs and their direction, no arithmetic. */
+  factors?: ScoreFactors;
   labels: {
     verdict: "GO" | "CAUTION" | "KILL";
     verdictReason: string;
@@ -268,7 +272,7 @@ function calculateDemandScore(
   ];
   // Bonus for strong signals
   if (relatedKeywords >= 5 && questions >= 2) {
-    parts.push({ label: "Bonus: many searches and questions together", points: 10 });
+    parts.push({ label: "Many searches and questions together", points: 10 });
   }
   return scored(0, parts);
 }

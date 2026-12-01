@@ -84,7 +84,8 @@ export function CopyButton({
   const onClick = async () => {
     const ok = await copyText(typeof text === "function" ? text() : text);
     setState(ok ? "copied" : "failed");
-    if (!ok) toast("Couldn't copy. Select the text and copy it instead.", { isError: true });
+    if (ok) toast("Copied");
+    else toast("Couldn't copy. Select the text and copy it instead.", { isError: true });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), 1600);
   };
@@ -140,19 +141,24 @@ export function TrackButton({
   const watchedId = fetcher.data?.watchedId ?? null;
   const watching = pendingIntent ? pendingIntent === "add" : watchedId !== null;
 
+  // Toast once the server answers, so a failed add never shows "Tracking" first.
+  const submitted = useRef<"add" | "remove" | null>(null);
   useEffect(() => {
-    if (fetcher.state === "idle" && fetcher.data && !fetcher.data.ok && fetcher.data.message) {
-      toast(fetcher.data.message, { isError: true });
-    }
-  }, [fetcher.state, fetcher.data]);
+    if (fetcher.state !== "idle" || !fetcher.data || !submitted.current) return;
+    const intent = submitted.current;
+    submitted.current = null;
+    if (!fetcher.data.ok) toast(fetcher.data.message ?? "Couldn't update your watchlist.", { isError: true });
+    else if (intent === "add") toast(`Tracking “${keyword}”`);
+    else toast(`Stopped tracking “${keyword}”`);
+  }, [fetcher.state, fetcher.data, keyword]);
 
   const toggle = () => {
     if (watching && watchedId) {
+      submitted.current = "remove";
       fetcher.submit({ intent: "remove", id: watchedId }, { method: "post", action: "/app/watchlist" });
-      toast(`Stopped tracking “${keyword}”`);
     } else {
+      submitted.current = "add";
       fetcher.submit({ intent: "add", keyword, country: c }, { method: "post", action: "/app/watchlist" });
-      toast(`Tracking “${keyword}”. Manage it in Settings → Alerts.`);
     }
   };
 

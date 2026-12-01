@@ -3,6 +3,20 @@ import { defineConfig, type UserConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+
+// `shopify app dev` doesn't pass .env to the app process when a named config
+// (shopify.app.<name>.toml) is active, so the data-source keys (SERPER_API_KEY,
+// NEWSDATA_API_KEY, DATABASE_URL) arrived empty. Load .env here: this file only
+// runs for `react-router dev` and builds; production reads its secrets from Fly.
+// Non-empty values from .env win, so editing .env and restarting always takes effect.
+const envFile = fileURLToPath(new URL("./.env", import.meta.url));
+if (existsSync(envFile)) {
+  for (const [key, value] of Object.entries(parseEnv(readFileSync(envFile, "utf8")))) {
+    if (value) process.env[key] = value;
+  }
+}
 
 // Related: https://github.com/remix-run/remix/issues/2835#issuecomment-1144102176
 // Replace the HOST env var with SHOPIFY_APP_URL so that it doesn't break the Vite server.
@@ -48,6 +62,11 @@ export default defineConfig({
     },
     port: Number(process.env.PORT || 3000),
     hmr: hmrConfig,
+    watch: {
+      // A Python .venv in the project root has ~18k files; watching it starves the
+      // dev server's file I/O and every SSR request times out (blank page).
+      ignored: ["**/.venv/**"],
+    },
     fs: {
       // See https://vitejs.dev/config/server-options.html#server-fs-allow for more information
       allow: ["app", "node_modules"],
@@ -78,6 +97,11 @@ export default defineConfig({
       "class-variance-authority",
       "clsx",
       "tailwind-merge",
+      // Hero mesh gradient: loaded via dynamic import(), so Vite can't see these at startup
+      // and would otherwise re-optimize mid-session (blank page / SSR transport timeout).
+      "@shadergradient/react",
+      "@react-three/fiber",
+      "three",
     ],
   },
 }) satisfies UserConfig;

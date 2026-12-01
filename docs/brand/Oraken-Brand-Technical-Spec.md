@@ -1,7 +1,7 @@
-# MarketOracle: Brand Technical Specification
+# Oraken: Brand Technical Specification
 
 **Source:** *Oraken* brand board, designed by Ismet Gadirov (28.02.2026)
-**Purpose:** Turn the Oraken branding rules into tokens, components and rules that developers can use to build the MarketOracle app.
+**Purpose:** Turn the Oraken branding rules into tokens, components and rules that developers can use to build the Oraken app.
 **Status:** v1.0, 2026-12-01
 
 > **Key to labels:** **[BRAND]** means the value comes straight from the brand board.
@@ -20,7 +20,7 @@
 | Signature motifs | Orbit rings · triangle pattern · rising line chart with chevrons · soft radial glows |
 | Shapes | Large rounded cards, pill buttons and tags |
 
-**Naming:** The brand is *Oraken* and the product is *MarketOracle*. Use "MarketOracle" in product UI (app name, page titles). Use the Oraken mark as the logo and app icon unless the designer provides a MarketOracle lockup. Suggested lockup: the `Oraken` mark, with "MarketOracle" set in Albert Sans Medium as the product name. **[DERIVED]**
+**Naming:** The brand and the product are both *Oraken*. Use "Oraken" in product UI (app name, page titles). Lockup: the Oraken mark, with "Oraken" set in Albert Sans Medium as the wordmark. **[DERIVED]**
 
 ---
 
@@ -198,7 +198,7 @@ Don't use it behind data, charts or dense text.
 
 ---
 
-## 6. Data visualization (core to MarketOracle)
+## 6. Data visualization (core to Oraken)
 
 The chart card on the board defines the house chart style:
 
@@ -402,7 +402,7 @@ module.exports = {
 
 ---
 
-## 12. Screen recipes for MarketOracle
+## 12. Screen recipes for Oraken
 
 | Screen | Brand treatment |
 |---|---|
@@ -430,7 +430,7 @@ module.exports = {
 
 ## 14. Open questions for the designer
 1. Exact vector files for the logo, symbol and pattern tile
-2. Is there an official MarketOracle lockup, or is the Oraken mark used alone?
+2. Is there an official Oraken lockup, or is the mark used alone?
 3. Approval for the green and red market-extension colors, or brand-only chevrons?
 4. Exact hex values for the gradient glows and the light background (`#F4F8FF` was measured from the images)
 5. The board's "Click for more" link points to a fuller Behance case study. Check it for any extra rules (icon style, illustration).

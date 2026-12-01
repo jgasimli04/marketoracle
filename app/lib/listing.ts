@@ -42,7 +42,7 @@ export function listingBrief(n: Niche, report?: Analysis): string {
   if (report) sections.push(`Verdict: ${verdictSummary(report)}`);
   if (p.avg > 0) {
     sections.push(
-      `Pricing: suggested entry ${p.currency}${p.suggestedEntry}. Competitors list at ${p.currency}${p.min}–${p.currency}${p.max}, average ${p.currency}${p.avg}.`,
+      `Pricing: suggested entry ${p.currency}${p.suggestedEntry}. Competitors list at ${p.currency}${p.min} to ${p.currency}${p.max}, average ${p.currency}${p.avg}.`,
     );
   }
   if (kit.adHooks.length) sections.push(`Ad hooks\n${list(kit.adHooks)}`);
@@ -52,7 +52,7 @@ export function listingBrief(n: Niche, report?: Analysis): string {
   if (kit.contentAngles.length) sections.push(`Content angles\n${list(kit.contentAngles)}`);
   const keywords = n.demand.relatedKeywords.slice(0, 10);
   if (keywords.length) sections.push(`Keywords to work in: ${keywords.join(", ")}`);
-  sections.push(`Source: MarketOracle report, ${n.meta.analyzedAt.slice(0, 10)}`);
+  sections.push(`Source: Oraken report, ${n.meta.analyzedAt.slice(0, 10)}`);
   return sections.join("\n\n");
 }
 
@@ -151,5 +151,5 @@ export function reportCsv(a: Analysis): string {
 /** A safe file name stem from a keyword, e.g. "yoga-mat-us". */
 export function reportFileStem(a: Analysis): string {
   const slug = a.meta.keyword.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "report";
-  return `marketoracle-${slug}-${a.meta.country.toLowerCase()}`;
+  return `oraken-${slug}-${a.meta.country.toLowerCase()}`;
 }

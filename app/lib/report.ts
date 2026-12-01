@@ -15,7 +15,7 @@ export interface ScorePart {
   points: number;
 }
 
-/** How a 0–100 score was reached: start at `base`, add each part, clamp to 0–100. */
+/** How a 0-100 score was reached: start at `base`, add each part, clamp to 0-100. */
 export interface ScoreExplanation {
   base: number;
   /** Names the starting point, e.g. "Neutral". Omitted when base is 0. */
@@ -25,6 +25,21 @@ export interface ScoreExplanation {
 
 /** Rounds to one decimal so weighted parts (e.g. 21.35) stay readable. */
 export const pts = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * What the browser gets instead of ScoreExplanation: which inputs pushed a score
+ * up or down, without points, weights or starting values. The arithmetic stays
+ * on the server (see app/services/redact.server.ts).
+ */
+export type Impact = "strong-positive" | "positive" | "neutral" | "negative" | "strong-negative";
+
+export interface ScoreFactor {
+  label: string;
+  impact: Impact;
+}
+
+export type ScoreKey = "overall" | "opportunity" | "demand" | "competitionEase" | "priceHealth";
+export type ScoreFactors = Record<ScoreKey, ScoreFactor[]>;
 
 // ================================================
 // LABELS
@@ -125,7 +140,7 @@ export function verdictSummary(a: Analysis): string {
     r.action === "ENTER"
       ? price
         ? `Launch at ${price}.`
-        : "Test 2–3 suppliers before a full order."
+        : "Test 2-3 suppliers before a full order."
       : r.action === "WAIT"
         ? price
           ? `Test at ${price} before stocking.`
@@ -184,8 +199,8 @@ export type SourceChecks = Record<SourceKey, SourceCheck>;
 export const SOURCE_INFO: Record<SourceKey, { what: string; via: string }> = {
   shopping: { what: "Prices", via: "Google Shopping" },
   search: { what: "Search demand", via: "Google Search" },
-  news: { what: "News", via: "NewsData" },
-  alerts: { what: "Trade alerts", via: "NewsData" },
+  news: { what: "News", via: "News publishers" },
+  alerts: { what: "Trade alerts", via: "Trade and tariff news" },
 };
 
 /**

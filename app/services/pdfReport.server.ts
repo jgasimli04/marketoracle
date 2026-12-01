@@ -60,8 +60,8 @@ export async function renderReportPdf(a: Analysis, opts: { savedAt?: string } = 
     margins: { top: M, bottom: 0, left: M, right: M },
     bufferPages: true,
     info: {
-      Title: `MarketOracle report: ${a.meta.keyword}`,
-      Author: "MarketOracle",
+      Title: `Oraken report: ${a.meta.keyword}`,
+      Author: "Oraken",
       Subject: `Market report for ${a.meta.keyword} (${countryLabel(a.meta.country)})`,
     },
   });
@@ -214,7 +214,7 @@ class Renderer {
     const { doc, a } = this;
     doc.rect(0, 0, PAGE.w, 76).fill(INK);
     this.mark(M, 22, 44, "#FFFFFF", INK);
-    this.text("MarketOracle", M + 54, 29, { font: "semibold", size: 15, color: "#FFFFFF" });
+    this.text("Oraken", M + 54, 29, { font: "semibold", size: 15, color: "#FFFFFF" });
     this.text("Market report", PAGE.w - M - 200, 24, { font: "semibold", size: 10, color: "#FFFFFF", width: 200, align: "right" });
     this.text(formatDate(this.date), PAGE.w - M - 200, 39, { size: 9, color: "#9AA3AD", width: 200, align: "right" });
 
@@ -227,7 +227,7 @@ class Renderer {
   pageHeader() {
     const { doc, a } = this;
     this.mark(M, 26, 26, INK, "#FFFFFF");
-    this.text("MarketOracle", M + 32, 29, { font: "semibold", size: 9 });
+    this.text("Oraken", M + 32, 29, { font: "semibold", size: 9 });
     this.text(`${a.meta.keyword} · ${countryLabel(a.meta.country)}`, PAGE.w - M - 300, 29, {
       size: 9,
       color: MUTED,
@@ -245,7 +245,7 @@ class Renderer {
       doc.switchToPage(i);
       const y = PAGE.h - 36;
       doc.moveTo(M, y - 8).lineTo(PAGE.w - M, y - 8).lineWidth(0.5).strokeColor(LINE).stroke();
-      this.text(`${DISCLAIMER} Prices via Google Shopping · News via NewsData · Figures as of the time of analysis.`, M, y, {
+      this.text(`${DISCLAIMER} Prices and search data from Google · News from thousands of publishers · Figures as of the time of analysis.`, M, y, {
         size: 7.5,
         color: MUTED,
         width: W - 80,
@@ -324,7 +324,7 @@ class Renderer {
     const { a } = this;
     const n = a.nicheAnalysis;
     const s = n.scores;
-    const competitionEase = n.explain ? 100 - s.competition : s.competition;
+    const competitionEase = n.explain || n.factors ? 100 - s.competition : s.competition;
     const sent = a.sentimentAnalysis;
     const articles = sent.distribution.positive + sent.distribution.neutral + sent.distribution.negative;
     const tiles: [string, number | null, string][] = [
@@ -345,7 +345,7 @@ class Renderer {
       this.doc.roundedRect(x, this.y, tw, 96, 8).fill(MIST);
       if (value === null) {
         this.doc.circle(x + tw / 2, this.y + 30, 18).lineWidth(5).strokeColor(TRACK).stroke();
-        this.text("–", x, this.y + 23, { font: "bold", size: 11, color: MUTED, width: tw, align: "center" });
+        this.text("-", x, this.y + 23, { font: "bold", size: 11, color: MUTED, width: tw, align: "center" });
       } else {
         this.ring(x + tw / 2, this.y + 30, 18, value, 5, 11);
       }
@@ -381,15 +381,15 @@ class Renderer {
     const cur = p.currency;
     const range = priceRange(p.priceDispersion);
     const half = colW / 2 - 6;
-    this.stat(left, y, half, "Listed prices", `${cur}${p.min}–${cur}${p.max}`, `Average ${cur}${p.avg}`);
+    this.stat(left, y, half, "Listed prices", `${cur}${p.min} to ${cur}${p.max}`, `Average ${cur}${p.avg}`);
     this.stat(left + half + 12, y, half, "Suggested entry", `${cur}${p.suggestedEntry}`, "Cheaper than 3 in 4 listings");
     this.stat(left, y + 52, colW, "Price range", range.label, range.hint);
 
     // tier bars
     const tiers: [string, number][] = [
       ["Under 25", p.distribution.under25],
-      ["25–50", p.distribution.tier25to50],
-      ["50–100", p.distribution.tier50to100],
+      ["25-50", p.distribution.tier25to50],
+      ["50-100", p.distribution.tier50to100],
       ["100+", p.distribution.over100],
     ];
     const max = Math.max(1, ...tiers.map((t) => t[1]));
@@ -532,7 +532,7 @@ class Renderer {
     drawRow(cols.map((c) => c.label), true);
     for (const p of products) {
       drawRow(
-        [p.title, p.price, p.rating ? `${p.rating} / 5` : "–", p.reviews != null ? fmt(p.reviews) : "–", p.source],
+        [p.title, p.price, p.rating ? `${p.rating} / 5` : "-", p.reviews != null ? fmt(p.reviews) : "-", p.source],
         false,
         p.link,
       );

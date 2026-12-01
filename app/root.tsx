@@ -1,6 +1,8 @@
 import type { LinksFunction } from "react-router";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import appStyles from "./app.css?url";
+import { MESH_POSTER_SCRIPT } from "./lib/meshPoster";
+import { useClickSound } from "./lib/sound";
 
 export const links: LinksFunction = () => [
   { rel: "preconnect", href: "https://cdn.shopify.com/" },
@@ -17,15 +19,20 @@ export const links: LinksFunction = () => [
 ];
 
 export default function App() {
+  useClickSound();
   return (
     // Dark is the default app theme (spec §11.1); remove "dark" for the light theme
-    <html lang="en" className="dark">
+    // suppressHydrationWarning: the poster script sets a style var on <html> before hydration,
+    // and report pages set data-verdict on it for the verdict theme (useVerdictTheme)
+    <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <meta name="theme-color" content="#000B14" />
         <Meta />
         <Links />
+        {/* Paints the saved mesh-gradient frame before first paint (see MeshGradient.tsx) */}
+        <script dangerouslySetInnerHTML={{ __html: MESH_POSTER_SCRIPT }} />
       </head>
       <body>
         <Outlet />

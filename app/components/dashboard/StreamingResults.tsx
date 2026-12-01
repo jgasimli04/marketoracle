@@ -20,12 +20,14 @@ import {
   DemandSection,
   ExploreSection,
   FactorsSection,
-  ForecastCard,
   PriceSection,
   RecommendationCards,
   ReportMeta,
+  SCORE_ROW,
   SENTIMENT_TILE,
   ScoreGrid,
+  ScoreRowShell,
+  ScoresSection,
   Section,
   NewsSentimentSection,
   SentimentTile,
@@ -63,33 +65,23 @@ export function StreamingResults({
           {(a) => <ReportActions analysis={a} analysisId={analysisId} />}
         </Stage>
       </ReportViewToggle>
-      <Stage resolve={report} fallback={<VerdictSkeleton />} label="Verdict" reason={noMarket} className="lg:col-span-8">
+      <Stage resolve={report} fallback={<VerdictSkeleton />} label="Verdict" reason={noMarket}>
         {(a) => <VerdictCard analysis={a} />}
       </Stage>
 
-      <Stage
-        resolve={forecast}
-        fallback={<SectionSkeleton title="7-day price forecast" className="lg:col-span-4" body={<ForecastBody />} />}
-        label="7-day price forecast"
-        reason={noMarket}
-        className="lg:col-span-4"
-      >
-        {/* forecast is built from market, so market has already settled here */}
-        {(p) => <Await resolve={market}>{(niche) => <ForecastCard predictions={p} niche={niche} />}</Await>}
-      </Stage>
-
+      {/* Two columns from here on: narrow (5) on the left, wide (7) on the right. */}
       <Stage
         resolve={market}
-        fallback={<SectionSkeleton title="Market health" className="lg:col-span-12" body={<ScoresBody />} />}
-        label="Market health"
+        fallback={<SectionSkeleton title="Score breakdown" className="lg:col-span-5" body={<ScoresBody />} />}
+        label="Score breakdown"
         reason={noMarket}
-        className="lg:col-span-12"
+        className="lg:col-span-5"
       >
         {(niche) => (
-          <Section title="Market health" className="lg:col-span-12">
+          <ScoresSection>
             <ScoreGrid
               scores={niche.scores}
-              explain={niche.explain}
+              factors={niche.factors}
               sentiment={
                 <Suspense fallback={<TileSkeleton {...SENTIMENT_TILE} />}>
                   <Await resolve={news} errorElement={<TileSkeleton {...SENTIMENT_TILE} still />}>
@@ -98,7 +90,7 @@ export function StreamingResults({
                 </Suspense>
               }
             />
-          </Section>
+          </ScoresSection>
         )}
       </Stage>
 
@@ -136,11 +128,11 @@ export function StreamingResults({
         resolve={news}
         fallback={<SectionSkeleton title="News sentiment" className="lg:col-span-5" body={<SentimentBody />} />}
         label="News sentiment"
-        reason="NewsData didn’t respond."
+        reason="The news feed didn’t respond."
         className="lg:col-span-5"
       >
         {(n: NewsInsights) => (
-          <Await resolve={market}>
+          <Await resolve={market} errorElement={<></>}>
             {(niche) => (
               <NewsSentimentSection sentiment={n.sentimentAnalysis} keyword={niche.meta.keyword} check={n.sources.news} />
             )}
@@ -148,18 +140,13 @@ export function StreamingResults({
         )}
       </Stage>
 
-      {/* Alerts and factors only exist for some keywords, so they have no
-          placeholder; they sit below everything that's already on screen. */}
+      <Stage resolve={report} fallback={<RecommendationSkeleton />}>
+        {(a) => <RecommendationCards recommendations={a.recommendations} />}
+      </Stage>
+
+      {/* Alerts only exist for some keywords, so they have no placeholder. */}
       <Stage resolve={news} fallback={null}>
         {(n) => <AlertsSection alerts={n.regulatoryAlerts} check={n.sources.alerts} />}
-      </Stage>
-
-      <Stage resolve={forecast} fallback={null}>
-        {(p) => <FactorsSection factors={p.factors} />}
-      </Stage>
-
-      <Stage resolve={report} fallback={<RecommendationSkeletons />}>
-        {(a) => <RecommendationCards recommendations={a.recommendations} />}
       </Stage>
 
       <Stage resolve={market} fallback={null}>
@@ -184,8 +171,12 @@ export function StreamingResults({
         {(niche) => <TopProductsSection products={niche.topProducts} />}
       </Stage>
 
+      <Stage resolve={forecast} fallback={null}>
+        {(p) => <FactorsSection factors={p.factors} />}
+      </Stage>
+
       <Stage resolve={report} fallback={null}>
-        {(a) => <ReportMeta meta={a.meta} />}
+        {(a) => <ReportMeta analysis={a} />}
       </Stage>
     </>
   );
@@ -202,7 +193,12 @@ function Stage<T>({
 }: {
   resolve: Promise<T>;
   fallback: ReactNode;
-  /** Names the card in the error state. Without it, a failure renders nothing. */
+  /**
+   * Names the card in the error state. Without it, a failure renders nothing.
+   * Any <Await> nested inside must set errorElement too, or a rejection escapes
+   * to the route's error boundary and replaces the whole page. Use <></> to render
+   * nothing: React Router treats a null errorElement as missing and rethrows.
+   */
   label?: string;
   /** What failed, in one sentence, e.g. "NewsData didn’t respond." */
   reason?: string;
@@ -213,7 +209,7 @@ function Stage<T>({
     <Suspense fallback={fallback}>
       <Await
         resolve={resolve}
-        errorElement={label ? <StageError label={label} reason={reason} className={className} /> : null}
+        errorElement={label ? <StageError label={label} reason={reason} className={className} /> : <></>}
       >
         {children}
       </Await>
@@ -236,7 +232,7 @@ function StageError({ label, reason, className }: { label: string; reason?: stri
 }
 
 // ================================================
-// SKELETONS — mirror the real cards in Results.tsx
+// SKELETONS: mirror the real cards in Results.tsx
 // ================================================
 
 /** Shown before the request is accepted, when there are no stage promises yet. */
@@ -244,13 +240,12 @@ export function ReportSkeleton() {
   return (
     <>
       <VerdictSkeleton />
-      <SectionSkeleton title="7-day price forecast" className="lg:col-span-4" body={<ForecastBody />} />
-      <SectionSkeleton title="Market health" className="lg:col-span-12" body={<ScoresBody />} />
+      <SectionSkeleton title="Score breakdown" className="lg:col-span-5" body={<ScoresBody />} />
       <SectionSkeleton title="Price intelligence" className="lg:col-span-7" body={<PriceBody />} />
       <SectionSkeleton title="Demand signals" className="lg:col-span-5" body={<DemandBody />} />
       <SectionSkeleton title="Competition" className="lg:col-span-7" body={<CompetitionBody />} />
       <SectionSkeleton title="News sentiment" className="lg:col-span-5" body={<SentimentBody />} />
-      <RecommendationSkeletons />
+      <RecommendationSkeleton />
       <SectionSkeleton title="Top products by reviews" className="lg:col-span-12" body={<TableBody rows={5} />} />
     </>
   );
@@ -258,19 +253,21 @@ export function ReportSkeleton() {
 
 function VerdictSkeleton() {
   return (
-    <Card className="hero-surface col-span-12 overflow-hidden lg:col-span-8" aria-busy>
-      <CardContent className="grid items-center gap-6 sm:grid-cols-[1fr_auto]">
-        <div className="grid gap-3">
-          <div className="flex gap-2">
-            <Skeleton className="h-[22px] w-14 rounded-full" />
-            <Skeleton className="h-[22px] w-20 rounded-full" />
+    <Card className="hero-surface col-span-12 overflow-hidden" aria-busy>
+      <CardContent className="grid gap-6">
+        <div className="grid items-center gap-6 sm:grid-cols-[1fr_auto]">
+          <div className="grid gap-3">
+            <Skeleton className="h-9 w-4/5 max-w-[520px]" />
+            <Skeleton className="h-4 w-64" />
           </div>
-          <Skeleton className="h-9 w-4/5 max-w-[420px]" />
-          <Lines count={3} />
+          <div className="grid justify-items-center gap-2">
+            <Skeleton className="size-28 rounded-full" />
+            <span className="text-xs font-medium text-muted-foreground">Overall score</span>
+          </div>
         </div>
-        <div className="grid justify-items-center gap-2">
-          <Skeleton className="size-32 rounded-full" />
-          <span className="text-xs font-medium text-muted-foreground">Overall score</span>
+        <div className="grid gap-6 border-t pt-5 md:grid-cols-2">
+          <Lines count={3} bullets />
+          <Lines count={3} bullets />
         </div>
       </CardContent>
     </Card>
@@ -288,22 +285,31 @@ function SectionSkeleton({ title, className, body }: { title: string; className?
   );
 }
 
-function RecommendationSkeletons() {
+function RecommendationSkeleton() {
   return (
-    <>
-      <SectionSkeleton title="Risk factors" className="lg:col-span-4" body={<Lines count={3} bullets />} />
-      <SectionSkeleton title="Opportunities" className="lg:col-span-4" body={<Lines count={3} bullets />} />
-      <SectionSkeleton title="Next steps" className="bg-secondary lg:col-span-4" body={<Lines count={3} bullets />} />
-    </>
+    <SectionSkeleton
+      title="Risks and opportunities"
+      className="lg:col-span-7"
+      body={
+        <div className="grid gap-6 sm:grid-cols-2">
+          <Lines count={3} bullets />
+          <Lines count={3} bullets />
+        </div>
+      }
+    />
   );
 }
 
 function TileSkeleton({ title, hint, still }: { title: string; hint: string; still?: boolean }) {
+  if (still) return <ScoreRowShell title={title} hint="Unavailable" muted />;
   return (
-    <div className="flex flex-col items-center gap-2 rounded-md bg-secondary px-2 py-4 text-center">
-      <Skeleton className={cn("size-[72px] rounded-full", still && "animate-none")} />
-      <span className="text-sm font-semibold">{title}</span>
-      <span className="text-xs font-medium text-muted-foreground">{still ? "Unavailable" : hint}</span>
+    <div className={SCORE_ROW}>
+      <span className="grid min-w-0">
+        <span className="text-sm font-semibold">{title}</span>
+        <span className="truncate text-xs text-muted-foreground">{hint}</span>
+      </span>
+      <Skeleton className="h-1.5 rounded-full" />
+      <Skeleton className="ml-auto h-4 w-6" />
     </div>
   );
 }
@@ -326,7 +332,7 @@ function Lines({ count, bullets }: { count: number; bullets?: boolean }) {
 
 function StatsSkeleton({ count }: { count: number }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-4">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex flex-col gap-2">
           <Skeleton className="h-3 w-20" />
@@ -338,31 +344,17 @@ function StatsSkeleton({ count }: { count: number }) {
   );
 }
 
-function ForecastBody() {
-  return (
-    <>
-      <Skeleton className="h-9 w-28" />
-      <Skeleton className="h-4 w-40" />
-      <Separator />
-      <div className="flex items-center gap-4">
-        <Skeleton className="size-14 rounded-full" />
-        <div className="grid gap-1.5">
-          <Skeleton className="h-3 w-16" />
-          <Skeleton className="h-4 w-20" />
-        </div>
-      </div>
-    </>
-  );
-}
-
 function ScoresBody() {
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="flex flex-col items-center gap-2 rounded-md bg-secondary px-2 py-4">
-          <Skeleton className="size-[72px] rounded-full" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-3 w-20" />
+    <div className="-mx-2 grid gap-0.5">
+      {Array.from({ length: 5 }, (_, i) => (
+        <div key={i} className={SCORE_ROW}>
+          <span className="grid gap-1.5">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-3 w-20" />
+          </span>
+          <Skeleton className="h-1.5 rounded-full" />
+          <Skeleton className="ml-auto h-4 w-6" />
         </div>
       ))}
     </div>
@@ -389,9 +381,6 @@ function DemandBody() {
           <Skeleton key={w} className={cn("h-[22px] rounded-full", w)} />
         ))}
       </div>
-      <Separator />
-      <Skeleton className="h-3 w-56" />
-      <Lines count={5} bullets />
     </>
   );
 }
@@ -399,7 +388,8 @@ function DemandBody() {
 function CompetitionBody() {
   return (
     <>
-      <StatsSkeleton count={4} />
+      <StatsSkeleton count={3} />
+      <Skeleton className="h-3 w-64" />
       <TableBody rows={5} />
     </>
   );

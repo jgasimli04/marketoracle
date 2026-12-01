@@ -8,7 +8,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-[#2A44E0] active:bg-[#2238C2]",
+        default:
+          "bg-primary bg-[linear-gradient(180deg,rgba(255,255,255,0.16)_0%,rgba(255,255,255,0)_100%)] text-primary-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,11,20,0.2),0_6px_16px_-8px_color-mix(in_srgb,var(--primary)_70%,transparent)] hover:bg-[color-mix(in_oklab,var(--primary)_88%,black)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,11,20,0.2),0_10px_22px_-8px_color-mix(in_srgb,var(--primary)_80%,transparent)] active:bg-[color-mix(in_oklab,var(--primary)_76%,black)] active:shadow-[inset_0_1px_2px_rgba(0,11,20,0.3)]",
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
         outline:

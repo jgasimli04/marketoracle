@@ -51,8 +51,8 @@ export function PriceHistogram({ pricing, yourPrice }: { pricing: Niche["pricing
   const edges = [0, 25, 50, 100, Math.max(pricing.max, 150)];
   const bins = [
     { label: `Under ${c}25`, n: d.under25 },
-    { label: `${c}25–50`, n: d.tier25to50 },
-    { label: `${c}50–100`, n: d.tier50to100 },
+    { label: `${c}25-50`, n: d.tier25to50 },
+    { label: `${c}50-100`, n: d.tier50to100 },
     { label: `${c}100+`, n: d.over100 },
   ];
   const total = bins.reduce((s, b) => s + b.n, 0);
@@ -421,7 +421,7 @@ export function TrendSparklines({ history, currency }: { history?: TrendPoint[];
 
 /** Competition shown as ease (higher = easier). Reports saved before `explain` existed already stored ease. */
 export const competitionEase = (niche: Niche) =>
-  niche.explain ? 100 - niche.scores.competition : niche.scores.competition;
+  niche.explain || niche.factors ? 100 - niche.scores.competition : niche.scores.competition;
 
 /**
  * The four component scores on orbit rings, with the overall score at the centre.
@@ -472,8 +472,8 @@ export function ScoreRadar({ niche, size = 220 }: { niche: Niche; size?: number 
     >
       <defs>
         <linearGradient id={`rg${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#3386FF" stopOpacity={0.55} />
-          <stop offset="100%" stopColor="#3351FF" stopOpacity={0.35} />
+          <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.55} />
+          <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.35} />
         </linearGradient>
       </defs>
 
@@ -486,7 +486,7 @@ export function ScoreRadar({ niche, size = 220 }: { niche: Niche; size?: number 
         return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--track)" strokeWidth={1} />;
       })}
 
-      <polygon points={poly} fill={`url(#rg${id})`} stroke="#3386FF" strokeWidth={2} strokeLinejoin="round" />
+      <polygon points={poly} fill={`url(#rg${id})`} stroke="var(--chart-2)" strokeWidth={2} strokeLinejoin="round" />
 
       {axes.map((a, i) => {
         const [x, y] = pt(i, Math.max(a.value, 4));
@@ -494,7 +494,7 @@ export function ScoreRadar({ niche, size = 220 }: { niche: Niche; size?: number 
         const active = hover === i;
         return (
           <g key={a.label} onPointerEnter={() => setHover(i)}>
-            <circle cx={x} cy={y} r={active ? 7 : 5} fill="#3386FF" stroke="var(--card-surface, #000b14)" strokeWidth={2} />
+            <circle cx={x} cy={y} r={active ? 7 : 5} fill="var(--chart-2)" stroke="var(--card-surface, #000b14)" strokeWidth={2} />
             <text x={l.x} y={l.y - 9} textAnchor={l.anchor} fontSize={16} fontWeight={600} fill="var(--muted-foreground)">
               {a.label}
             </text>

@@ -88,7 +88,7 @@ export function StoreScanResults({
                     </Await>
                   </Suspense>
                   <Suspense fallback={null}>
-                    <Await resolve={item.result} errorElement={null}>
+                    <Await resolve={item.result} errorElement={<></>}>
                       {(r) =>
                         r.ok ? <p className="text-xs text-muted-foreground sm:col-span-2">{r.summary}</p> : null
                       }

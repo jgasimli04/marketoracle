@@ -54,7 +54,7 @@ export default function App() {
               Read the market before you stock it.
             </h1>
             <p className="text-lg text-muted-foreground">
-              MarketOracle checks prices, sellers, search demand and the news for any product, then shows you the
+              Oraken checks prices, sellers, search demand and the news for any product, then shows you the
               evidence behind every call.
             </p>
 

@@ -1,6 +1,6 @@
 /**
  * Turns a store's product title into a search keyword the analysis can use.
- * "Ergonomic Posture Corrector – Adjustable, Black (Size M)" → "ergonomic posture corrector"
+ * "Ergonomic Posture Corrector - Adjustable, Black (Size M)" → "ergonomic posture corrector"
  */
 
 const MAX_WORDS = 5;
@@ -15,7 +15,7 @@ const NOISE = new Set([
 
 export function titleToKeyword(title: string): string {
   // Keep the part before a separator: dashes, pipes, slashes, commas, colons, brackets.
-  const head = title.split(/\s[-–—|/]\s|[,:([{|]/)[0] ?? title;
+  const head = title.split(/\s[-\u2013\u2014|/]\s|[,:([{|]/)[0] ?? title;
   const words = head
     .toLowerCase()
     .replace(/[™®©]/g, "")

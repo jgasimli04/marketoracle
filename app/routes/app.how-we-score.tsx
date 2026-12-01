@@ -1,5 +1,5 @@
 /**
- * MarketOracle — how scores, verdicts and forecasts are worked out.
+ * Oraken: how scores, verdicts and forecasts are worked out.
  */
 
 import type { LoaderFunctionArgs } from "react-router";
@@ -14,7 +14,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 export default function HowWeScore() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-12 sm:px-6 sm:pt-8 sm:pb-16">
         <AppHeader />
         <div className="mb-6 grid max-w-[640px] gap-2">

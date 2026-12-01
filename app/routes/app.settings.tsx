@@ -1,5 +1,5 @@
 /**
- * MarketOracle — Settings: plan & usage, default market, alerts, data, display.
+ * Oraken: Settings: plan & usage, default market, alerts, data, display.
  *
  * Data comes from services/settings.server.ts. Sections whose backend doesn't
  * exist yet show a "Preview" badge, and saving them reports that nothing was
@@ -18,6 +18,7 @@ import { PLANS } from "~/lib/plans";
 import type { CurrencyPref, RetentionDays, SaveResult, SectionId, SettingsData, SettingsIntent } from "../services/settings.server";
 import { COUNTRIES, countryLabel, normalizeCountry } from "~/lib/markets";
 import { cn } from "~/lib/utils";
+import { KITS, sound, useSoundPrefs } from "~/lib/sound";
 import { BrandChart } from "~/components/brand";
 import { AppHeader } from "~/components/dashboard/AppHeader";
 import { KeywordChip } from "~/components/dashboard/KeywordChip";
@@ -63,7 +64,7 @@ export default function Settings() {
   const s = useLoaderData<typeof loader>();
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-12 sm:px-6 sm:pt-8 sm:pb-16">
         <AppHeader />
 
@@ -734,6 +735,7 @@ function DisplaySection({ display, wired }: { display: SettingsData["display"]; 
   const fetcher = useFetcher<SaveResult>();
   const [currency, setCurrency] = useState<CurrencyPref>(display.currency);
   const busy = fetcher.state !== "idle";
+  const soundPrefs = useSoundPrefs();
 
   return (
     <fetcher.Form method="post">
@@ -743,7 +745,7 @@ function DisplaySection({ display, wired }: { display: SettingsData["display"]; 
         id="display"
         title="Display"
         wired={wired}
-        description="How prices appear in reports."
+        description="How prices appear in reports, and whether the app plays sound."
         footer={
           <>
             <SaveStatus result={fetcher.data} busy={busy} />
@@ -771,6 +773,49 @@ function DisplaySection({ display, wired }: { display: SettingsData["display"]; 
             </Select>
           }
         />
+        <Separator />
+        <Row
+          title={<label htmlFor="sound">Sound effects</label>}
+          description="A soft click on buttons, a swell when an analysis starts, and a chord when the verdict lands. Saved on this device."
+          control={
+            <Switch
+              id="sound"
+              data-silent
+              checked={soundPrefs.enabled}
+              onCheckedChange={(on) => {
+                soundPrefs.setEnabled(on);
+                if (on) sound.reveal("ENTER");
+              }}
+            />
+          }
+        />
+        {KITS.length > 1 && (
+          <Row
+            title={<label htmlFor="sound-kit">Sound kit</label>}
+            description={KITS.find((k) => k.id === soundPrefs.kit)?.description}
+            control={
+              <Select
+                value={soundPrefs.kit}
+                disabled={!soundPrefs.enabled}
+                onValueChange={(id) => {
+                  soundPrefs.setKit(id);
+                  sound.reveal("ENTER");
+                }}
+              >
+                <SelectTrigger id="sound-kit" className="w-[220px]">
+                  <SelectValue>{KITS.find((k) => k.id === soundPrefs.kit)?.name}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {KITS.map((k) => (
+                    <SelectItem key={k.id} value={k.id}>
+                      {k.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
       </Section>
     </fetcher.Form>
   );

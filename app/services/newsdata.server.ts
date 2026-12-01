@@ -4,7 +4,12 @@
  * Author: Javad Gasimli
  */
 
-const NEWSDATA_API_KEY = process.env.NEWSDATA_API_KEY!;
+/** Read per call, so a restarted or reloaded server always uses the current key. */
+function NEWSDATA_API_KEY(): string {
+  const key = process.env.NEWSDATA_API_KEY?.trim();
+  if (!key) throw new Error("NEWSDATA_API_KEY is not set: add it to .env and restart `shopify app dev`");
+  return key;
+}
 const NEWSDATA_BASE_URL = "https://newsdata.io/api/1";
 
 // ================================================
@@ -132,15 +137,57 @@ export interface NewsDataSource {
 // CORE API FUNCTIONS
 // ================================================
 
+/** Longest `q` the free plan accepts (paid plans allow 512). */
+const FREE_MAX_QUERY = 100;
+/** Most articles per request on the free plan. */
+const FREE_MAX_SIZE = 10;
+
 /**
- * Generic fetch wrapper with error handling
+ * Set once NewsData rejects a request for a plan limit (timeframe, full_content,
+ * size or query length are paid-only). From then on every request is sent in a
+ * form the free plan accepts, so we don't pay for a failed call each time.
  */
-async function fetchNewsData<T>(
-  endpoint: string,
-  params: Record<string, any>
-): Promise<T> {
+let freePlan = process.env.NEWSDATA_PLAN === "free";
+
+/** Plan-limit errors, as opposed to a bad key, quota or outage. */
+function isPlanLimit(e: NewsDataError): boolean {
+  return (
+    e.code === "AccessDenied" ||
+    e.code === "UnsupportedQueryLength" ||
+    /upgrade your plan|size parameter|cannot exceed/i.test(e.message)
+  );
+}
+
+/** Drops `OR` terms from the end until the query fits; the first term is kept whole. */
+function fitQuery(q: string, max: number): string {
+  if (q.length <= max) return q;
+  const terms = q.split(" OR ");
+  while (terms.length > 1 && terms.join(" OR ").length > max) terms.pop();
+  return terms.join(" OR ").slice(0, max);
+}
+
+/** NewsData's pubDate ("2026-12-01 10:00:00", UTC) as epoch ms. */
+function publishedAt(a: NewsDataArticle): number {
+  return Date.parse(`${a.pubDate.replace(" ", "T")}Z`);
+}
+
+/**
+ * The same request rewritten for the free plan. `timeframe` (hours) is applied
+ * afterwards by filtering on publish date instead; `latest` already only covers
+ * the past 48 hours.
+ */
+function forFreePlan(params: Record<string, unknown>): { params: Record<string, unknown>; withinHours: number | null } {
+  const { timeframe, ...rest } = params;
+  delete rest.full_content;
+  if (typeof rest.q === "string") rest.q = fitQuery(rest.q, FREE_MAX_QUERY);
+  if (typeof rest.size === "number") rest.size = Math.min(rest.size, FREE_MAX_SIZE);
+  const hours = typeof timeframe === "number" ? timeframe : Number.parseInt(String(timeframe ?? ""), 10);
+  return { params: rest, withinHours: Number.isFinite(hours) && !String(timeframe).endsWith("m") ? hours : null };
+}
+
+async function requestNewsData<T>(endpoint: string, params: Record<string, unknown>): Promise<T> {
   const url = new URL(`${NEWSDATA_BASE_URL}/${endpoint}`);
-  url.searchParams.append('apikey', NEWSDATA_API_KEY);
+  url.searchParams.append('apikey', NEWSDATA_API_KEY());
 
   // Add all non-null/undefined parameters
   Object.entries(params).forEach(([key, value]) => {
@@ -165,6 +212,39 @@ async function fetchNewsData<T>(
     );
   }
 
+  return data;
+}
+
+/**
+ * Fetch wrapper with error handling. Sends the request as written; if the
+ * account's plan doesn't allow part of it, retries once in free-plan form and
+ * keeps using that form.
+ */
+async function fetchNewsData<T>(
+  endpoint: string,
+  params: Record<string, any>
+): Promise<T> {
+  if (!freePlan) {
+    try {
+      return await requestNewsData<T>(endpoint, params);
+    } catch (e) {
+      if (!(e instanceof NewsDataError) || !isPlanLimit(e)) throw e;
+      console.warn(`[newsdata] ${e.message} Switching to free-plan requests.`);
+      freePlan = true;
+    }
+  }
+
+  const free = forFreePlan(params);
+  const data = await requestNewsData<T>(endpoint, free.params);
+  const hours = free.withinHours;
+  const results = (data as { results?: unknown }).results;
+  if (hours !== null && Array.isArray(results)) {
+    const since = Date.now() - hours * 3_600_000;
+    return {
+      ...data,
+      results: (results as NewsDataArticle[]).filter((a) => !a.pubDate || !(publishedAt(a) < since)),
+    };
+  }
   return data;
 }
 
@@ -386,7 +466,8 @@ export async function monitorRegulatoryNews(
     'trade agreement'
   ];
 
-  const allKeywords = [...baseKeywords, ...customKeywords];
+  // Product terms first: on the free plan the query is trimmed from the end.
+  const allKeywords = [...customKeywords, ...baseKeywords];
 
   const results = await fetchLatestNews({
     q: allKeywords.join(' OR '),

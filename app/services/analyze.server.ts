@@ -28,7 +28,10 @@ export interface ComprehensiveAnalysis {
     analyzedAt: string;
     processingTime: number;
     dataQuality: {
-      serperDataPoints: number;
+      /** Shopping listings + search results behind this report. */
+      marketDataPoints: number;
+      /** Old name for marketDataPoints on reports saved before the rename. Server only. */
+      serperDataPoints?: number;
       newsArticles: number;
       historicalDays: number;
     };
@@ -89,7 +92,8 @@ export interface ComprehensiveAnalysis {
     action: 'ENTER' | 'WAIT' | 'AVOID';
     reasoning: string[];
     riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
-    riskScore: number;
+    /** Internal risk points. Server only: redact.server.ts strips it. */
+    riskScore?: number;
     opportunities: string[];
     warnings: string[];
     nextSteps: string[];
@@ -318,7 +322,7 @@ export function startAnalysis(keyword: string, country: string): StreamedAnalysi
           analyzedAt: new Date().toISOString(),
           processingTime: Date.now() - startTime,
           dataQuality: {
-            serperDataPoints: (sh?.shopping?.length ?? 0) + (s?.organic?.length ?? 0),
+            marketDataPoints: (sh?.shopping?.length ?? 0) + (s?.organic?.length ?? 0),
             newsArticles: sent?.totalArticles ?? 0,
             historicalDays: hist.length,
           },

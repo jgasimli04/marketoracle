@@ -1,5 +1,5 @@
 /**
- * MarketOracle — Shopify embedded app dashboard
+ * Oraken: Shopify embedded app dashboard
  * React Router + shadcn/ui, themed to the Oraken brand (app/app.css)
  * Author: Javad Gasimli
  */
@@ -8,23 +8,26 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Link, useFetcher, useLoaderData, useRevalidator, useSearchParams } from "react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { Info } from "lucide-react";
+import { ArrowRight, Globe, Info, Loader2, Search, Store } from "lucide-react";
 import { authenticate } from "../shopify.server";
 import { startAnalysis } from "../services/analyze.server";
+import { redactAnalysis, redactNiche } from "../services/redact.server";
+import { titleToKeyword } from "../services/productKeyword.server";
 import type { ComprehensiveAnalysis, StreamedAnalysis } from "../services/analyze.server";
 import { findPreviousRun, getRecentSearches, saveAnalysis } from "../services/history.server";
 import { getShopMarket, getTopProducts } from "../services/shop.server";
 import { getUsage } from "../services/usage.server";
 import { COUNTRIES, DEFAULT_COUNTRY, countryLabel, normalizeCountry } from "~/lib/markets";
 import { AppHeader } from "~/components/dashboard/AppHeader";
+import { MeshGradient } from "~/components/dashboard/MeshGradient";
+import { useVerdictTheme } from "~/components/dashboard/verdictTheme";
 import { KeywordChip } from "~/components/dashboard/KeywordChip";
 import { AnalysisProgress } from "~/components/dashboard/AnalysisProgress";
-import { EmptyState } from "~/components/dashboard/Results";
 import { StoreScanResults } from "~/components/dashboard/StoreScan";
 import type { StoreScanData, StoreScanResult } from "~/components/dashboard/StoreScan";
 import { FirstRunTour, useFirstRunTour } from "~/components/dashboard/FirstRunTour";
-import { titleToKeyword } from "~/lib/productKeyword";
 import { verdictSummary } from "~/lib/report";
+import { sound } from "~/lib/sound";
 import { StreamingResults } from "~/components/dashboard/StreamingResults";
 import { RunDiffCard } from "~/components/dashboard/RunDiff";
 import { snapshotOf } from "~/lib/diff";
@@ -89,7 +92,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       },
     );
 
-  return { error: null, id: crypto.randomUUID(), keyword: keyword.trim(), country, sources, stages, saved, previous };
+  // The browser gets redacted copies: no score arithmetic, risk points or credit counts.
+  // `saved` above keeps the full report.
+  const market = stages.market.then(redactNiche);
+  const report = stages.report.then(redactAnalysis);
+  for (const p of [market, report]) p.catch(() => {});
+
+  return {
+    error: null,
+    id: crypto.randomUUID(),
+    keyword: keyword.trim(),
+    country,
+    sources,
+    stages: { ...stages, market, report },
+    saved,
+    previous,
+  };
 };
 
 // ================================================
@@ -234,27 +252,7 @@ function useSettled<T>(promise: Promise<T> | undefined): { value?: T; failed: bo
   return promise && state?.promise === promise ? state : undefined;
 }
 
-/** Typing "/" anywhere outside a text field jumps to the search box. */
-function useSlashToFocus(inputId: string) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("[role=listbox]"))) {
-        return;
-      }
-      const input = document.getElementById(inputId) as HTMLInputElement | null;
-      if (!input) return;
-      e.preventDefault();
-      input.focus();
-      input.select();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [inputId]);
-}
-
-export default function MarketOracle() {
+export default function Oraken() {
   const { recent, usage, defaultCountry } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<ActionData>();
   const storeFetcher = useFetcher<StoreScanData>({ key: "store-scan" });
@@ -290,10 +288,29 @@ export default function MarketOracle() {
   const streaming = run !== null && !report;
   const isLoading = submitting || streaming || storeLoading;
   const reportFailed = report?.failed ?? false;
+  // Hero mesh takes the verdict's color once a single-product report lands;
+  // it eases back to brand blue while the next analysis runs.
+  const verdictTone =
+    mode === "single" && !isLoading && report?.value ? report.value.recommendations.action : null;
+
+  // Whole-page theme follows the verdict (tokens in app.css "Verdict page theme").
+  useVerdictTheme(verdictTone);
   // Say what failed: the report only fails when neither Google source answered, or scoring itself broke.
   const shoppingStatus = useSettled(run?.sources.shopping);
   const searchStatus = useSettled(run?.sources.search);
   const noMarketData = shoppingStatus?.value?.ok === false && searchStatus?.value?.ok === false;
+
+  // Sound cues on the transitions that matter: the verdict landing, a store scan finishing, a failure.
+  useEffect(() => {
+    if (verdictTone) sound.reveal(verdictTone);
+  }, [verdictTone]);
+  useEffect(() => {
+    if (storeDone && mode === "store") sound.complete();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeDone]);
+  useEffect(() => {
+    if (error || reportFailed) sound.error();
+  }, [error, reportFailed]);
 
   // Usage and recent searches change once the report is saved.
   useEffect(() => {
@@ -305,7 +322,6 @@ export default function MarketOracle() {
   const canSubmit = keyword.trim().length >= 2 && !isLoading && !outOfCredits;
   const related = (market?.value?.demand.relatedKeywords ?? []).slice(0, 6);
 
-  useSlashToFocus("keyword");
 
   const runAnalysis = useCallback(
     (k: string, c: string, opts: { scroll?: boolean } = {}) => {
@@ -314,6 +330,7 @@ export default function MarketOracle() {
       setKeyword(kw);
       setCountry(c);
       setMode("single");
+      sound.start();
       fetcher.submit({ keyword: kw, country: c }, { method: "POST" });
       if (opts.scroll) {
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -326,6 +343,7 @@ export default function MarketOracle() {
   const analyzeStore = useCallback(() => {
     if (isLoading || outOfCredits) return;
     setMode("store");
+    sound.start();
     storeFetcher.submit({ intent: "store", country }, { method: "POST" });
   }, [storeFetcher, isLoading, outOfCredits, country]);
 
@@ -352,13 +370,19 @@ export default function MarketOracle() {
   const chipsDisabled = isLoading || outOfCredits;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="bg-background text-foreground">
       <main className="mx-auto max-w-[1200px] px-4 pt-4 pb-12 sm:px-6 sm:pt-8 sm:pb-16">
         <AppHeader />
 
         <div className="grid grid-cols-12 gap-4">
           {/* Search */}
-          <Card className="hero-surface col-span-12" aria-labelledby="mo-search-title">
+          <Card
+            className="hero-surface hero-search relative isolate col-span-12 overflow-hidden"
+            data-loading={isLoading || undefined}
+            data-verdict={verdictTone?.toLowerCase()}
+            aria-labelledby="mo-search-title"
+          >
+            <MeshGradient tone={verdictTone} />
             <CardContent className="flex flex-col gap-6">
               <div className="grid max-w-[640px] gap-2">
                 <h1
@@ -375,23 +399,32 @@ export default function MarketOracle() {
               <form className="grid items-end gap-4 md:grid-cols-[1fr_220px_auto]" onSubmit={handleSubmit}>
                 <div className="grid gap-2">
                   <Label htmlFor="keyword">Product or niche</Label>
-                  <Input
-                    id="keyword"
-                    name="keyword"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="e.g. wireless earbuds, yoga mat"
-                    autoComplete="off"
-                    aria-describedby="keyword-help"
-                    aria-keyshortcuts="/"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="keyword"
+                      name="keyword"
+                      value={keyword}
+                      onChange={(e) => setKeyword(e.target.value)}
+                      placeholder="e.g. wireless earbuds, yoga mat"
+                      autoComplete="off"
+                      aria-describedby="keyword-help"
+                      className="peer h-12 pl-11"
+                    />
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-white/55 transition-colors peer-focus:text-white"
+                      aria-hidden
+                    />
+                  </div>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="country">Target market</Label>
                   <Select name="country" value={country} onValueChange={setCountry}>
-                    <SelectTrigger id="country" className="w-full">
+                    <SelectTrigger id="country" className="h-12! w-full">
+                      <Globe className="size-4 text-white/55" aria-hidden />
                       {/* Explicit label so SSR shows it before hydration */}
-                      <SelectValue>{countryLabel(country)}</SelectValue>
+                      <span className="flex-1 text-left">
+                        <SelectValue>{countryLabel(country)}</SelectValue>
+                      </span>
                     </SelectTrigger>
                     <SelectContent>
                       {COUNTRIES.map((c) => (
@@ -402,19 +435,42 @@ export default function MarketOracle() {
                     </SelectContent>
                   </Select>
                 </div>
-                <Button type="submit" size="lg" disabled={!canSubmit}>
-                  {isLoading ? "Analyzing…" : "Analyze market"}
+                <Button type="submit" size="lg" disabled={!canSubmit} className="group">
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="size-[18px] animate-spin" aria-hidden />
+                      Analyzing…
+                    </>
+                  ) : (
+                    <>
+                      Analyze market
+                      <ArrowRight
+                        className="size-[18px] transition-transform duration-200 group-hover:translate-x-0.5"
+                        aria-hidden
+                      />
+                    </>
+                  )}
                 </Button>
               </form>
 
               <div className="-mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-2 text-xs text-muted-foreground">
-                <p id="keyword-help">
-                  Use at least 2 characters. Press{" "}
-                  <kbd className="rounded border border-border bg-secondary px-1.5 py-px font-sans font-semibold text-foreground">
-                    /
-                  </kbd>{" "}
-                  to jump here and Enter to analyze.
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <p id="keyword-help">Use at least 2 characters, then press Enter to analyze.</p>
+                  <span aria-hidden className="text-white/30">
+                    or
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={analyzeStore}
+                    disabled={chipsDisabled}
+                    title="Checks your top 5 products, no typing needed"
+                  >
+                    <Store aria-hidden />
+                    Analyze my store
+                  </Button>
+                </div>
                 {usage && (
                   <p className="tabular-nums" aria-live="polite">
                     {outOfCredits ? (
@@ -485,15 +541,6 @@ export default function MarketOracle() {
                 Try again in a few minutes.{usage && " This run didn’t count toward your monthly analyses."}
               </AlertDescription>
             </Alert>
-          )}
-
-          {!submitting && !run && !showStore && (
-            <EmptyState
-              onTry={(k) => runAnalysis(k, country)}
-              onAnalyzeStore={analyzeStore}
-              onShowTour={tour.show}
-              disabled={chipsDisabled}
-            />
           )}
 
           {showStore && !submitting && !run && (

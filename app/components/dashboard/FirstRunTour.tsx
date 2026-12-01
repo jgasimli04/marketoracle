@@ -49,7 +49,7 @@ const SCORES = [
 const STEPS: { title: string; body: string; visual: ReactNode }[] = [
   {
     title: "Every report ends in a verdict",
-    body: "MarketOracle checks prices, sellers, search demand and recent news, then sums it up in one word. Open “Why this verdict” on any report to see the reasons.",
+    body: "Oraken checks prices, sellers, search demand and recent news, then sums it up in one word. Open “Why this verdict” on any report to see the reasons.",
     visual: (
       <ul className="grid gap-2">
         {VERDICTS.map((v) => (
@@ -81,7 +81,7 @@ const STEPS: { title: string; body: string; visual: ReactNode }[] = [
   },
   {
     title: "Track keywords, because markets move",
-    body: "A good niche today can fill up with sellers next month, and a tariff headline can change the math overnight. Press Track keyword on any report to add it to your watchlist in Settings → Alerts, then compare new runs against past ones in History.",
+    body: "A good niche today can fill up with sellers next month, and a tariff headline can change the math overnight. Press Track keyword on any report to add it to your watchlist in Settings → Alerts, then see what changed between runs in History.",
     visual: (
       <div className="flex items-center gap-3 rounded-lg bg-secondary px-4 py-3 text-sm">
         <span className="grid size-9 flex-none place-items-center rounded-full bg-primary text-primary-foreground">

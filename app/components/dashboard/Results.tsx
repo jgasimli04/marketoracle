@@ -1,12 +1,13 @@
 /**
- * MarketOracle analysis report — bento layout on shadcn/ui, Oraken brand.
+ * Oraken analysis report: bento layout on shadcn/ui, Oraken brand.
  * Rendered by app/routes/app._index.tsx once an analysis completes.
  */
 import { createContext, useContext, useId, useState } from "react";
+import { Modal, TitleBar } from "@shopify/app-bridge-react";
 import type { ReactNode } from "react";
-import { ChartLine, Database, ExternalLink, Info, Newspaper, Store, X } from "lucide-react";
+import { ChartLine, ExternalLink, Info, Newspaper, X } from "lucide-react";
 import type { ComprehensiveAnalysis } from "~/services/analyze.server";
-import { BrandChart, Delta, ScoreRing } from "~/components/brand";
+import { BrandChart, Chevron, Delta, ScoreRing } from "~/components/brand";
 import type { Direction } from "~/components/brand";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
@@ -25,13 +26,13 @@ import {
   missingSourceNotices,
   reportSources,
 } from "~/lib/report";
-import type { ScoreExplanation, SourceCheck } from "~/lib/report";
+import type { Impact, ScoreFactor, SourceCheck } from "~/lib/report";
 import { cn } from "~/lib/utils";
 import { KeywordChip } from "./KeywordChip";
 import { PriceHistogram, ScoreRadar, SellerShareBar, TrendSparklines } from "./charts";
 import { ReportViewToggle, useDetailedView, useReadOnly } from "./reportView";
 import { ListingKitSection } from "./ListingKit";
-import { ReportActions, TrackButton } from "./ReportActions";
+import { ReportActions } from "./ReportActions";
 import { Disclaimer, MissingSources, SourceLine, SourcesSummary } from "./Sources";
 
 type Analysis = ComprehensiveAnalysis;
@@ -68,29 +69,24 @@ export function Results({
         <ReportActions analysis={analysis} analysisId={analysisId} shareUrl={shareUrl} />
       </ReportViewToggle>
       <VerdictCard analysis={analysis} />
-      <ForecastCard predictions={predictions} niche={niche} />
 
-      <Section title="Market health" className="lg:col-span-12">
+      {/* Two columns from here on: narrow (5) on the left, wide (7) on the right. */}
+      <ScoresSection>
         <ScoreGrid
           scores={niche.scores}
-          explain={niche.explain}
+          factors={niche.factors}
           sentiment={<SentimentTile sentiment={sentimentAnalysis} unavailable={!sources.news.ok} />}
         />
-      </Section>
-
+      </ScoresSection>
       <PriceSection niche={niche} check={sources.shopping} />
 
       <DemandSection niche={niche} check={sources.search} />
-
       <CompetitionSection niche={niche} check={sources.shopping} />
 
       <NewsSentimentSection sentiment={sentimentAnalysis} keyword={meta.keyword} check={sources.news} />
+      <RecommendationCards recommendations={recommendations} />
 
       <AlertsSection alerts={regulatoryAlerts} check={sources.alerts} />
-
-      <FactorsSection factors={predictions.factors} />
-
-      <RecommendationCards recommendations={recommendations} />
 
       <ListingKitSection niche={niche} report={analysis} />
 
@@ -98,8 +94,18 @@ export function Results({
 
       <TopProductsSection products={niche.topProducts} />
 
-      <ReportMeta meta={meta} />
+      <FactorsSection factors={predictions.factors} />
+
+      <ReportMeta analysis={analysis} />
     </>
+  );
+}
+
+export function ScoresSection({ children }: { children: ReactNode }) {
+  return (
+    <Section title="Score breakdown" className="lg:col-span-5">
+      {children}
+    </Section>
   );
 }
 
@@ -175,8 +181,10 @@ export function CompetitionSection({ niche, check = nicheCheck(niche, "shopping"
   );
 }
 
+/** Statistical price drivers: only useful to analysts, so it lives in the detailed view. */
 export function FactorsSection({ factors }: { factors: Analysis["predictions"]["factors"] }) {
-  if (factors.length === 0) return null;
+  const detailed = useDetailedView();
+  if (!detailed || factors.length === 0) return null;
   return (
     <Section title="Price factors" className="lg:col-span-12">
       <FactorAnalysis factors={factors} />
@@ -184,32 +192,42 @@ export function FactorsSection({ factors }: { factors: Analysis["predictions"]["
   );
 }
 
+/** Risks and opportunities in one card. Next steps live in the verdict card. */
 export function RecommendationCards({ recommendations }: { recommendations: Analysis["recommendations"] }) {
+  const { warnings, opportunities } = recommendations;
+  if (warnings.length === 0 && opportunities.length === 0) return null;
   return (
-    <>
-      {recommendations.warnings.length > 0 && (
-        <Section title="Risk factors" className="lg:col-span-4">
-          <BulletList items={recommendations.warnings} />
-        </Section>
-      )}
-      {recommendations.opportunities.length > 0 && (
-        <Section title="Opportunities" className="lg:col-span-4">
-          <BulletList items={recommendations.opportunities} />
-        </Section>
-      )}
-      <Section title="Next steps" className="bg-secondary lg:col-span-4">
-        <ol className="flex flex-col gap-2.5">
-          {recommendations.nextSteps.map((s, i) => (
-            <li key={i} className="flex gap-3 text-sm">
-              <span className="grid size-[22px] flex-none place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                {i + 1}
-              </span>
-              <span>{s}</span>
-            </li>
-          ))}
-        </ol>
-      </Section>
-    </>
+    <Section title="Risks and opportunities" className="lg:col-span-7">
+      <div className={cn("grid gap-6", warnings.length > 0 && opportunities.length > 0 && "sm:grid-cols-2")}>
+        {warnings.length > 0 && (
+          <div className="grid content-start gap-2.5">
+            <h3 className="text-sm font-semibold">Watch out for</h3>
+            <BulletList items={warnings} tone="down" />
+          </div>
+        )}
+        {opportunities.length > 0 && (
+          <div className="grid content-start gap-2.5">
+            <h3 className="text-sm font-semibold">Opportunities</h3>
+            <BulletList items={opportunities} />
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function NextSteps({ steps }: { steps: string[] }) {
+  return (
+    <ol className="flex flex-col gap-2.5">
+      {steps.map((s, i) => (
+        <li key={i} className="flex gap-3 text-sm">
+          <span className="grid size-5 flex-none place-items-center rounded-full bg-white/12 text-xs font-bold tabular-nums">
+            {i + 1}
+          </span>
+          <span>{s}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -255,7 +273,7 @@ export function NewsSentimentSection({
   if (check && !check.ok) {
     return (
       <EmptyLine title="News sentiment" icon={<Newspaper />} className="lg:col-span-5">
-        News unavailable right now: NewsData didn’t respond, so the verdict is based on prices and demand only.
+        News unavailable right now: the news feed didn’t respond, so the verdict is based on prices and demand only.
       </EmptyLine>
     );
   }
@@ -305,18 +323,14 @@ export function EmptyLine({
   );
 }
 
-export function ReportMeta({ meta }: { meta: Analysis["meta"] }) {
+export function ReportMeta({ analysis }: { analysis: Analysis }) {
+  const { meta } = analysis;
   return (
-    <div className="col-span-12 mt-2 grid gap-1.5 tabular-nums">
-      <SourcesSummary sources={reportSources(meta)} />
-      <p className="text-xs text-muted-foreground">
-        Completed in {fmt(meta.processingTime)} ms · {fmt(meta.dataQuality.serperDataPoints)} product data points ·{" "}
-        {fmt(meta.dataQuality.newsArticles)} news articles · {fmt(meta.dataQuality.historicalDays)} days of history
+    <div className="col-span-12 mt-2 grid gap-1 text-xs text-muted-foreground tabular-nums">
+      <p>
+        {dataConfidenceSentence(dataConfidence(analysis))} Completed in {fmt(meta.processingTime)} ms.
       </p>
-      <Disclaimer>
-        Signals, not guarantees: scores and verdicts summarize public data at the time of analysis and can’t promise
-        sales.
-      </Disclaimer>
+      <SourcesSummary sources={reportSources(meta)} />
     </div>
   );
 }
@@ -339,18 +353,19 @@ export function Section({
   return (
     <Card className={cn("fade-up col-span-12 min-w-0 gap-4 shadow-card", className)}>
       <CardHeader>
-        <CardTitle className="text-xl tracking-[-0.01em]">
+        <CardTitle className="text-base font-semibold tracking-[-0.005em]">
           <h2>{title}</h2>
         </CardTitle>
         {action && <CardAction>{action}</CardAction>}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">{children}</CardContent>
+      <CardContent className="flex flex-1 flex-col gap-4">{children}</CardContent>
     </Card>
   );
 }
 
+/** Up to three numbers in a row; keeps a fixed grid so values line up across cards. */
 export function Stats({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-x-6 gap-y-4">{children}</div>;
+  return <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">{children}</div>;
 }
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
@@ -367,68 +382,21 @@ export function Caption({ children }: { children: ReactNode }) {
   return <p className="text-xs font-medium tracking-[0.01em] text-muted-foreground">{children}</p>;
 }
 
-export function BulletList({ items }: { items: string[] }) {
+export function BulletList({ items, tone = "sky" }: { items: string[]; tone?: "sky" | "down" }) {
   return (
     <ul className="flex flex-col gap-2.5">
       {items.map((item, i) => (
         <li
           key={i}
-          className="relative pl-5 text-sm before:absolute before:top-[7px] before:left-0.5 before:size-1.5 before:rounded-full before:bg-sky"
+          className={cn(
+            "relative pl-5 text-sm before:absolute before:top-[7px] before:left-0.5 before:size-1.5 before:rounded-full",
+            tone === "down" ? "before:bg-down" : "before:bg-sky",
+          )}
         >
           {item}
         </li>
       ))}
     </ul>
-  );
-}
-
-/** One click on any of these runs a real analysis. */
-export const EXAMPLE_SEARCHES = ["posture corrector", "dog cooling mat", "magnetic phone mount"];
-
-export function EmptyState({
-  onTry,
-  onAnalyzeStore,
-  onShowTour,
-  disabled,
-}: {
-  onTry: (keyword: string) => void;
-  onAnalyzeStore: () => void;
-  onShowTour: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Card className="col-span-12 shadow-card">
-      <CardContent className="grid items-center gap-6 sm:grid-cols-[160px_1fr]">
-        <div className="bg-pattern h-24 rounded-xl sm:h-40" aria-hidden />
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <h2 className="text-xl font-semibold tracking-[-0.01em]">No report yet</h2>
-            <p className="max-w-[520px] text-sm text-muted-foreground">
-              Enter a product or niche above. MarketOracle checks prices, sellers, search demand and recent news, then
-              gives you a clear signal: enter, wait or avoid.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Try:</span>
-            {EXAMPLE_SEARCHES.map((k) => (
-              <KeywordChip key={k} onClick={() => onTry(k)} disabled={disabled} title={`Analyze "${k}"`}>
-                {k}
-              </KeywordChip>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Button variant="outline" onClick={onAnalyzeStore} disabled={disabled}>
-              <Store aria-hidden />
-              Analyze my store
-            </Button>
-            <span className="text-xs text-muted-foreground">Checks your top 5 products, no typing needed.</span>
-            <Button variant="link" size="sm" className="px-0 sm:ml-auto" onClick={onShowTour}>
-              How it works
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -449,53 +417,66 @@ export function VerdictCard({ analysis }: { analysis: Analysis }) {
   const sentence = summary.slice(rec.action.length + 2);
   const data = dataConfidence(analysis);
   const detailed = useDetailedView();
+  const steps = rec.nextSteps;
+  const reasons = rec.reasoning.slice(0, 4);
   return (
-    <Card className="hero-surface fade-up col-span-12 overflow-hidden lg:col-span-8">
-      <CardContent className="grid items-center gap-6 sm:grid-cols-[1fr_auto]">
-        <div className="grid gap-3">
-          <h2 className="text-2xl leading-8 font-bold tracking-[-0.01em] text-balance">
-            <span className="mr-2 inline-flex items-center gap-1.5 align-[-2px]">
-              <Delta dir={ACTION_DIR[rec.action]} size={22} />
-              {rec.action}:
-            </span>
-            {sentence}
-          </h2>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <strong className="font-semibold text-white">“{meta.keyword}”</strong>
-            <Badge variant="outline">{titleCase(rec.riskLevel)} risk</Badge>
-            <Badge variant={data.level === "Low" ? "outline" : "signal"}>{data.level} data confidence</Badge>
-          </p>
-          <p className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
-            <Database className="size-4 flex-none" aria-hidden />
-            {dataConfidenceSentence(data)}
-          </p>
-          <MissingSources notices={missingSourceNotices(reportSources(meta))} />
-          {detailed && (
-            <TrendSparklines history={analysis.history} currency={analysis.nicheAnalysis.pricing.currency} />
-          )}
-          {rec.reasoning.length > 0 && (
-            <details className="group text-sm">
-              <summary className="w-fit cursor-pointer font-medium text-muted-foreground hover:text-white">
-                Why this verdict
-              </summary>
-              <div className="mt-2">
-                <BulletList items={rec.reasoning} />
-              </div>
-            </details>
-          )}
-          <Disclaimer />
-        </div>
-        {detailed ? (
-          <div className="grid justify-items-center gap-1">
-            <ScoreRadar niche={analysis.nicheAnalysis} />
-            <span className="text-xs font-medium text-muted-foreground">Overall score, with the four scores behind it</span>
+    <Card className="hero-surface fade-up col-span-12 overflow-hidden">
+      <CardContent className="grid gap-6">
+        <div className="grid items-center gap-6 sm:grid-cols-[1fr_auto]">
+          <div className="grid gap-3">
+            <h2 className="max-w-[46ch] text-2xl leading-8 font-bold tracking-[-0.01em] text-balance sm:text-[28px] sm:leading-9">
+              <span className="mr-2 inline-flex items-center gap-1.5 align-[-2px]">
+                <Delta dir={ACTION_DIR[rec.action]} size={22} />
+                {rec.action}:
+              </span>
+              {sentence}
+            </h2>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+              <strong className="font-semibold text-white">“{meta.keyword}”</strong>
+              <span aria-hidden>·</span>
+              <span>{titleCase(rec.riskLevel)} risk</span>
+              <span aria-hidden>·</span>
+              <span title={dataConfidenceSentence(data)}>{data.level} data confidence</span>
+            </p>
+            <MissingSources notices={missingSourceNotices(reportSources(meta))} />
+            {detailed && (
+              <TrendSparklines history={analysis.history} currency={analysis.nicheAnalysis.pricing.currency} />
+            )}
           </div>
-        ) : (
-          <div className="grid justify-items-center gap-2">
-            <ScoreRing value={analysis.nicheAnalysis.scores.overall} size={128} stroke={10} label="Overall score" />
-            <span className="text-xs font-medium text-muted-foreground">Overall score</span>
+          {detailed ? (
+            <div className="grid justify-items-center gap-1">
+              <ScoreRadar niche={analysis.nicheAnalysis} />
+              <span className="text-xs font-medium text-muted-foreground">Overall score</span>
+            </div>
+          ) : (
+            <div className="grid justify-items-center gap-2">
+              <ScoreRing value={analysis.nicheAnalysis.scores.overall} size={112} stroke={9} label="Overall score" />
+              <span className="text-xs font-medium text-muted-foreground">Overall score</span>
+            </div>
+          )}
+        </div>
+
+        {(steps.length > 0 || reasons.length > 0) && (
+          <div className="grid gap-6 border-t pt-5 md:grid-cols-2">
+            {steps.length > 0 && (
+              <div className="grid content-start gap-3">
+                <h3 className="text-sm font-semibold">What to do next</h3>
+                <NextSteps steps={steps} />
+              </div>
+            )}
+            {reasons.length > 0 && (
+              <div className="grid content-start gap-3">
+                <h3 className="text-sm font-semibold">Why this verdict</h3>
+                <BulletList items={reasons} />
+              </div>
+            )}
           </div>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t pt-4">
+          <ForecastLine predictions={analysis.predictions} currency={analysis.nicheAnalysis.pricing.currency} />
+          <Disclaimer />
+        </div>
       </CardContent>
     </Card>
   );
@@ -507,84 +488,46 @@ const TREND_DIR: Record<Analysis["predictions"]["priceTrend"], Direction> = {
   FALLING: "down",
 };
 
-export function ForecastCard({
-  predictions,
-  niche,
-}: {
-  predictions: Analysis["predictions"];
-  niche: Analysis["nicheAnalysis"];
-}) {
+/** One line in the verdict footer: the 7-day forecast, or how far tracking has got towards one. */
+function ForecastLine({ predictions, currency }: { predictions: Analysis["predictions"]; currency: string }) {
   const days = predictions.historyDays;
   const locked = predictions.predictedPrice7d === null || (days !== undefined && days < FORECAST_MIN_DAYS);
-  if (locked) return <ForecastLocked days={days ?? 0} keyword={niche.meta.keyword} country={niche.meta.country} />;
+  const base = "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums";
 
-  const currency = niche.pricing.currency;
-  const pct = predictions.priceChangePercent;
-  const conf = Math.round(predictions.confidence * 100);
-  return (
-    <Section title="7-day price forecast" className="lg:col-span-4">
-      <p className="text-[32px] leading-9 font-bold tracking-[-0.01em] tabular-nums">
-        {pct !== null ? (
-          <Delta dir={TREND_DIR[predictions.priceTrend]} size={22}>
-            {pct > 0 ? "+" : pct < 0 ? "−" : ""}
-            {Math.abs(pct)}%
-          </Delta>
-        ) : (
-          <span className="text-muted-foreground">Not enough data</span>
-        )}
+  if (locked) {
+    const tracked = Math.min(days ?? 0, FORECAST_MIN_DAYS);
+    return (
+      <p className={base}>
+        <ChartLine className="size-4 flex-none" aria-hidden />
+        <span>
+          7-day price forecast unlocks after {FORECAST_MIN_DAYS} days of tracking ({tracked} of {FORECAST_MIN_DAYS}).
+        </span>
       </p>
-      {predictions.predictedPrice7d !== null && (
-        <p className="text-sm text-muted-foreground tabular-nums">
-          Predicted average: {currency}
-          {predictions.predictedPrice7d.toFixed(2)}
-        </p>
-      )}
-      <Separator />
-      <div className="flex items-center gap-4">
-        <ScoreRing value={conf} size={56} stroke={5} label="Forecast confidence" />
-        <div>
-          <Caption>Confidence</Caption>
-          <p className="text-sm font-semibold">{titleCase(predictions.confidenceLabel)}</p>
-        </div>
-      </div>
-      <Disclaimer className="mt-auto">Signals, not guarantees: a trend line through past prices.</Disclaimer>
-    </Section>
-  );
-}
+    );
+  }
 
-/** Greyed-out forecast: shows how far tracking has got and leads into the watchlist. */
-function ForecastLocked({ days, keyword, country }: { days: number; keyword: string; country: string }) {
-  const readOnly = useReadOnly();
-  const tracked = Math.min(days, FORECAST_MIN_DAYS);
+  const pct = predictions.priceChangePercent;
   return (
-    <Card className="fade-up col-span-12 min-w-0 gap-4 border-dashed bg-transparent shadow-none lg:col-span-4">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-xl tracking-[-0.01em] text-muted-foreground">
-          <ChartLine className="size-5" aria-hidden />
-          <h2>7-day price forecast</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          Forecast unlocks after {FORECAST_MIN_DAYS} days of tracking.
-        </p>
-        <div className="grid gap-1.5">
-          <div
-            className="grid grid-cols-7 gap-1"
-            role="img"
-            aria-label={`${tracked} of ${FORECAST_MIN_DAYS} days tracked`}
-          >
-            {Array.from({ length: FORECAST_MIN_DAYS }, (_, i) => (
-              <span key={i} className={cn("h-1.5 rounded-full", i < tracked ? "bg-sky" : "bg-track")} />
-            ))}
-          </div>
-          <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {tracked} of {FORECAST_MIN_DAYS} days tracked
-          </span>
-        </div>
-        {!readOnly && <TrackButton keyword={keyword} country={country} className="w-fit" />}
-      </CardContent>
-    </Card>
+    <p className={base}>
+      <ChartLine className="size-4 flex-none" aria-hidden />
+      <span>7-day price forecast:</span>
+      {pct !== null ? (
+        <Delta dir={TREND_DIR[predictions.priceTrend]} className="font-semibold">
+          {pct > 0 ? "+" : pct < 0 ? "−" : ""}
+          {Math.abs(pct)}%
+        </Delta>
+      ) : (
+        <span>not enough data</span>
+      )}
+      {predictions.predictedPrice7d !== null && (
+        <span>
+          to {currency}
+          {predictions.predictedPrice7d.toFixed(2)} avg
+        </span>
+      )}
+      <span aria-hidden>·</span>
+      <span>{titleCase(predictions.confidenceLabel)} confidence</span>
+    </p>
   );
 }
 
@@ -595,7 +538,7 @@ function ForecastLocked({ days, keyword, country }: { days: number; keyword: str
 interface Explained {
   title: string;
   score: number;
-  explanation: ScoreExplanation;
+  factors: ScoreFactor[];
 }
 
 /** Lets any tile in the grid (including the streamed sentiment tile) open the shared explanation panel. */
@@ -603,103 +546,133 @@ const ExplainContext = createContext<{
   open: Explained | null;
   panelId: string;
   toggle: (e: Explained) => void;
+  /** True when explanations open in the App Bridge modal rather than the inline panel. */
+  modal: boolean;
 } | null>(null);
 
 export function ScoreGrid({
   scores,
-  explain,
+  factors,
   sentiment,
 }: {
   scores: Analysis["nicheAnalysis"]["scores"];
-  explain?: Analysis["nicheAnalysis"]["explain"];
+  factors?: Analysis["nicheAnalysis"]["factors"];
   sentiment: ReactNode;
 }) {
   const [open, setOpen] = useState<Explained | null>(null);
   const panelId = useId();
-  const toggle = (e: Explained) => setOpen((cur) => (cur?.title === e.title ? null : e));
+  // Inside the admin, explanations open in an App Bridge modal. Shared read-only
+  // reports run outside the admin (no App Bridge), so they keep the inline panel.
+  const useModal = !useReadOnly();
+  const toggle = (e: Explained) => setOpen((cur) => (cur?.title === e.title && !useModal ? null : e));
 
-  // Reports saved before `explain` existed stored competition as ease, not intensity.
-  const competitionEase = explain ? 100 - scores.competition : scores.competition;
+  // Reports saved before explanations existed stored competition as ease, not intensity.
+  const competitionEase = factors ? 100 - scores.competition : scores.competition;
+  // Overall sits in the verdict card; this list shows the scores behind it.
   const items = [
-    { title: "Overall", score: scores.overall, hint: "Combined health", explanation: explain?.overall },
-    { title: "Opportunity", score: scores.opportunity, hint: "Entry potential", explanation: explain?.opportunity },
-    { title: "Demand", score: scores.demand, hint: "Search interest", explanation: explain?.demand },
+    { title: "Opportunity", score: scores.opportunity, hint: "Entry potential", factors: factors?.opportunity },
+    { title: "Demand", score: scores.demand, hint: "Search interest", factors: factors?.demand },
     {
       title: "Competition",
       score: competitionEase,
       hint: "Higher = easier",
-      explanation: explain?.competitionEase,
+      factors: factors?.competitionEase,
     },
-    { title: "Price health", score: scores.priceHealth, hint: "Margin potential", explanation: explain?.priceHealth },
+    { title: "Price health", score: scores.priceHealth, hint: "Margin potential", factors: factors?.priceHealth },
   ];
   return (
-    <ExplainContext.Provider value={{ open, panelId, toggle }}>
-      {explain && <Caption>Select a score to see how it was calculated.</Caption>}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+    <ExplainContext.Provider value={{ open, panelId, toggle, modal: useModal }}>
+      {factors && <Caption>Select a score to see what drives it.</Caption>}
+      <div className="-mx-2 grid gap-0.5">
         {items.map((s) => (
           <ScoreTile key={s.title} {...s} />
         ))}
         {/* Comes from news data, so the streaming view fills it in later. */}
         {sentiment}
       </div>
-      {open && <ExplanationPanel id={panelId} item={open} onClose={() => setOpen(null)} />}
+      {useModal ? (
+        <ExplanationModal id={panelId} item={open} onClose={() => setOpen(null)} />
+      ) : (
+        open && <ExplanationPanel id={panelId} item={open} onClose={() => setOpen(null)} />
+      )}
     </ExplainContext.Provider>
   );
 }
 
-const signed = (n: number) => {
-  const v = Number.isInteger(n) ? String(Math.abs(n)) : Math.abs(n).toFixed(1);
-  return n < 0 ? `−${v}` : `+${v}`;
-};
+/** App Bridge modal listing what drives one score. Keeps the last item while it animates closed. */
+function ExplanationModal({ id, item, onClose }: { id: string; item: Explained | null; onClose: () => void }) {
+  const [shown, setShown] = useState<Explained | null>(item);
+  if (item && item !== shown) setShown(item);
+  // useId() returns ":r1:"-style ids; keep the modal id to safe characters.
+  const modalId = `score-explain-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  return (
+    <Modal id={modalId} open={item !== null} onHide={onClose}>
+      <div className="grid gap-3 p-4">{shown && <ExplanationBody item={shown} />}</div>
+      <TitleBar title={shown ? `What drives ${shown.title}` : "What drives this score"}>
+        <button onClick={onClose}>Close</button>
+      </TitleBar>
+    </Modal>
+  );
+}
 
 function ExplanationPanel({ id, item, onClose }: { id: string; item: Explained; onClose: () => void }) {
-  const { base, baseLabel, parts } = item.explanation;
-  const raw = parts.reduce((s, p) => s + p.points, base);
-  const clamped = Math.round(raw) !== item.score;
-  // One-line version: "100, 22 sellers (−40), 45% of listings on big marketplaces (−13.5)"
-  const equation = [
-    base !== 0 ? `${base} (${(baseLabel ?? "start").toLowerCase()})` : null,
-    ...parts.filter((p) => p.points !== 0).map((p) => `${p.label} (${signed(p.points)})`),
-  ]
-    .filter(Boolean)
-    .join(", ");
-
   return (
-    <div id={id} role="region" aria-label={`How ${item.title} is calculated`} className="rounded-md border bg-card p-4">
+    <div id={id} role="region" aria-label={`What drives ${item.title}`} className="rounded-md border bg-card p-4">
+      <ExplanationBody item={item} onClose={onClose} />
+    </div>
+  );
+}
+
+const IMPACT: Record<Impact, { label: string; dir: Direction; className: string }> = {
+  "strong-positive": { label: "Strong boost", dir: "strong-up", className: "text-foreground" },
+  positive: { label: "Boost", dir: "up", className: "text-foreground" },
+  neutral: { label: "No effect", dir: "flat", className: "text-muted-foreground" },
+  negative: { label: "Drag", dir: "down", className: "text-foreground" },
+  "strong-negative": { label: "Strong drag", dir: "down", className: "text-destructive" },
+};
+
+/** Each input behind a score and which way it pushed it. Points and weights stay on the server. */
+function ExplanationBody({ item, onClose }: { item: Explained; onClose?: () => void }) {
+  return (
+    <>
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="grid gap-1">
           <h3 className="text-sm font-semibold">
             {item.title} <span className="tabular-nums">{item.score}</span>
           </h3>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            = {equation || "0"}
-            {clamped && " (kept within 0–100)"}
-          </p>
+          <p className="text-xs text-muted-foreground">What pushed this score up or down in this market.</p>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close explanation">
-          <X />
-        </Button>
+        {onClose && (
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close explanation">
+            <X />
+          </Button>
+        )}
       </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm tabular-nums">
-        {base !== 0 && (
-          <>
-            <dt className="text-muted-foreground">{baseLabel ?? "Starting point"}</dt>
-            <dd className="text-right font-medium">{base}</dd>
-          </>
-        )}
-        {parts.map((p) => (
-          <div key={p.label} className="contents">
-            <dt>{p.label}</dt>
-            <dd className={cn("text-right font-medium", p.points === 0 && "text-muted-foreground")}>
-              {p.points === 0 ? "±0" : signed(p.points)}
-            </dd>
-          </div>
-        ))}
-        <dt className="mt-1 border-t pt-1.5 font-semibold">{item.title}</dt>
-        <dd className="mt-1 border-t pt-1.5 text-right font-bold">{item.score}</dd>
+        {item.factors.map((f) => {
+          const i = IMPACT[f.impact];
+          return (
+            <div key={f.label} className="contents">
+              <dt>{f.label}</dt>
+              <dd className={cn("flex items-center justify-end gap-1 font-medium whitespace-nowrap", i.className)}>
+                <Chevron dir={i.dir} size={12} />
+                {i.label}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
-    </div>
+    </>
   );
+}
+
+/** Sentiment is shown 0-100 with 50 neutral; its single factor reads the same way. */
+function toneImpact(score: number): Impact {
+  if (score >= 65) return "strong-positive";
+  if (score > 55) return "positive";
+  if (score >= 45) return "neutral";
+  if (score > 35) return "negative";
+  return "strong-negative";
 }
 
 export const SENTIMENT_TILE = { title: "Sentiment", hint: "News tone" } as const;
@@ -715,31 +688,19 @@ export function SentimentTile({
   const { positive, neutral, negative } = sentiment.distribution;
   const total = positive + neutral + negative;
   if (unavailable || total === 0) {
-    return (
-      <div className="flex flex-col items-center gap-2 rounded-md bg-secondary px-2 py-4 text-center opacity-60">
-        <span className="grid size-[72px] place-items-center rounded-full border-[6px] border-track text-xs font-semibold text-muted-foreground">
-          —
-        </span>
-        <span className="text-sm font-semibold">{SENTIMENT_TILE.title}</span>
-        <span className="text-xs font-medium text-muted-foreground">{unavailable ? "News unavailable" : "No news yet"}</span>
-      </div>
-    );
+    return <ScoreRowShell title={SENTIMENT_TILE.title} hint={unavailable ? "News unavailable" : "No news yet"} muted />;
   }
   const score = Math.round((sentiment.score + 1) * 50);
   return (
     <ScoreTile
       {...SENTIMENT_TILE}
       score={score}
-      explanation={{
-        base: 50,
-        baseLabel: "Neutral",
-        parts: [
-          {
-            label: `Net tone of ${total} article${total === 1 ? "" : "s"} (${positive} positive, ${neutral} neutral, ${negative} negative)`,
-            points: score - 50,
-          },
-        ],
-      }}
+      factors={[
+        {
+          label: `Net tone of ${total} article${total === 1 ? "" : "s"} (${positive} positive, ${neutral} neutral, ${negative} negative)`,
+          impact: toneImpact(score),
+        },
+      ]}
     />
   );
 }
@@ -748,40 +709,65 @@ export function ScoreTile({
   title,
   score,
   hint,
-  explanation,
+  factors,
 }: {
   title: string;
   score: number;
   hint: string;
-  explanation?: ScoreExplanation;
+  factors?: ScoreFactor[];
 }) {
   const ctx = useContext(ExplainContext);
+  const v = Math.max(0, Math.min(100, Math.round(score)));
   const body = (
     <>
-      <ScoreRing value={score} label={title} />
-      <span className="text-sm font-semibold">{title}</span>
-      <span className="text-xs font-medium text-muted-foreground">{hint}</span>
+      <ScoreLabel title={title} hint={hint} />
+      <Progress value={v} className="h-1.5" aria-label={`${title}: ${v} of 100`} />
+      <span className="text-right text-sm font-bold tabular-nums">{v}</span>
     </>
   );
-  const base = "flex flex-col items-center gap-2 rounded-md bg-secondary px-2 py-4 text-center";
-  if (!explanation || !ctx) return <div className={base}>{body}</div>;
+  const base = SCORE_ROW;
+  if (!factors?.length || !ctx) return <div className={base}>{body}</div>;
 
   const expanded = ctx.open?.title === title;
   return (
     <button
       type="button"
-      onClick={() => ctx.toggle({ title, score: Math.round(score), explanation })}
-      aria-expanded={expanded}
-      aria-controls={expanded ? ctx.panelId : undefined}
-      title={`How ${title} is calculated`}
+      onClick={() => ctx.toggle({ title, score: Math.round(score), factors })}
+      aria-haspopup={ctx.modal ? "dialog" : undefined}
+      aria-expanded={ctx.modal ? undefined : expanded}
+      aria-controls={!ctx.modal && expanded ? ctx.panelId : undefined}
+      title={`What drives ${title}`}
       className={cn(
         base,
-        "cursor-pointer outline-none transition-shadow hover:ring-2 hover:ring-ring/40 focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        expanded && "ring-2 ring-ring",
+        "cursor-pointer text-left outline-none transition-colors hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        expanded && "bg-secondary",
       )}
     >
       {body}
     </button>
+  );
+}
+
+/** Label · bar · number, shared by score rows and their placeholders. */
+export const SCORE_ROW = "grid grid-cols-[minmax(0,1fr)_minmax(72px,38%)_2rem] items-center gap-4 rounded-md px-2 py-2.5";
+
+function ScoreLabel({ title, hint }: { title: string; hint: string }) {
+  return (
+    <span className="grid min-w-0">
+      <span className="text-sm font-semibold">{title}</span>
+      <span className="truncate text-xs text-muted-foreground">{hint}</span>
+    </span>
+  );
+}
+
+/** A score row with no value yet (news missing). */
+export function ScoreRowShell({ title, hint, muted }: { title: string; hint: string; muted?: boolean }) {
+  return (
+    <div className={cn(SCORE_ROW, muted && "opacity-60")}>
+      <ScoreLabel title={title} hint={hint} />
+      <span className="h-1.5 rounded-full bg-track" />
+      <span className="text-right text-sm font-semibold text-muted-foreground">-</span>
+    </div>
   );
 }
 
@@ -805,7 +791,7 @@ export function PriceIntelligence({
   return (
     <>
       <Stats>
-        <Stat label="Listed prices" value={`${c}${pricing.min}–${c}${pricing.max}`} hint={`Average ${c}${pricing.avg}`} />
+        <Stat label="Listed prices" value={`${c}${pricing.min} to ${c}${pricing.max}`} hint={`Average ${c}${pricing.avg}`} />
         <Stat
           label="Suggested entry"
           value={<span className="text-accent-text">{`${c}${pricing.suggestedEntry}`}</span>}
@@ -822,8 +808,8 @@ export function PriceIntelligence({
           ariaLabel={`Listings by price tier: under 25: ${d.under25}, 25 to 50: ${d.tier25to50}, 50 to 100: ${d.tier50to100}, over 100: ${d.over100}`}
           points={[
             { label: "Under 25", value: d.under25 },
-            { label: "25–50", value: d.tier25to50 },
-            { label: "50–100", value: d.tier50to100 },
+            { label: "25-50", value: d.tier25to50 },
+            { label: "50-100", value: d.tier50to100 },
             { label: "100+", value: d.over100 },
           ]}
         />
@@ -844,6 +830,7 @@ export function DemandSignals({ demand }: { demand: Analysis["nicheAnalysis"]["d
         <Stat label="Buyer questions" value={fmt(demand.questionCount)} />
         <Stat label="Search results" value={fmt(demand.searchResultCount)} />
       </Stats>
+      {/* Buyer questions are in the Listing kit, ready to copy. */}
       {demand.demandSignals.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {demand.demandSignals.map((s, i) => (
@@ -852,13 +839,6 @@ export function DemandSignals({ demand }: { demand: Analysis["nicheAnalysis"]["d
             </Badge>
           ))}
         </div>
-      )}
-      {demand.buyerQuestions.length > 0 && (
-        <>
-          <Separator />
-          <Caption>Questions buyers ask. Answer them in your listing.</Caption>
-          <BulletList items={demand.buyerQuestions.slice(0, 5).map((q) => q.question)} />
-        </>
       )}
     </>
   );
@@ -1004,17 +984,14 @@ export function SentimentAnalysis({ sentiment }: { sentiment: Analysis["sentimen
         </div>
       </div>
 
-      {sentiment.topPositiveHeadlines.length > 0 && (
+      {(sentiment.topPositiveHeadlines.length > 0 || sentiment.topNegativeHeadlines.length > 0) && (
         <>
           <Separator />
-          <Caption>Positive headlines</Caption>
-          <BulletList items={sentiment.topPositiveHeadlines.slice(0, 3)} />
-        </>
-      )}
-      {sentiment.topNegativeHeadlines.length > 0 && (
-        <>
-          <Caption>Negative headlines</Caption>
-          <BulletList items={sentiment.topNegativeHeadlines.slice(0, 3)} />
+          <Caption>Top headlines</Caption>
+          <BulletList items={sentiment.topPositiveHeadlines.slice(0, 2)} />
+          {sentiment.topNegativeHeadlines.length > 0 && (
+            <BulletList items={sentiment.topNegativeHeadlines.slice(0, 2)} tone="down" />
+          )}
         </>
       )}
     </>
@@ -1033,33 +1010,25 @@ export function CompetitionBreakdown({ competition }: { competition: Analysis["n
         <Stat
           label="Sellers"
           value={fmt(competition.uniqueSellers)}
-          hint={`unique of ${fmt(competition.totalSellers)} listings`}
-        />
-        <Stat
-          label="On big marketplaces"
-          value={`${competition.marketplaceDominance}%`}
-          hint="of listings (Amazon, eBay, Walmart…)"
+          hint={`across ${fmt(competition.totalSellers)} listings`}
         />
         <Stat label="Top 3 sellers hold" value={`${competition.top3Concentration}%`} hint="of listings" />
         <Stat
-          label="Reviews you'd need to compete"
+          label="Reviews to compete"
           value={fmt(competition.reviewBarrier)}
-          hint={`${reviewHurdle(competition.reviewBarrier)}: what the top 5 products average`}
+          hint={reviewHurdle(competition.reviewBarrier)}
         />
       </Stats>
+      <Caption>
+        {competition.marketplaceDominance}% of listings are on big marketplaces
+        {competition.bigPlayerPresence.length > 0 && ` · Large sellers: ${competition.bigPlayerPresence.join(", ")}`}
+      </Caption>
 
       {detailed && (
         <div className="grid gap-2">
           <Caption>Who holds the listings</Caption>
           <SellerShareBar competition={competition} />
         </div>
-      )}
-
-      {competition.bigPlayerPresence.length > 0 && (
-        <Alert variant="info">
-          <Info />
-          <AlertTitle>Large sellers present: {competition.bigPlayerPresence.join(", ")}</AlertTitle>
-        </Alert>
       )}
 
       {competition.topSellers.length > 0 && (
@@ -1166,9 +1135,9 @@ function TopProducts({ products }: { products: Analysis["nicheAnalysis"]["topPro
               )}
             </TableCell>
             <TableCell className="text-right font-medium tabular-nums">{p.price}</TableCell>
-            <TableCell className="text-right font-medium tabular-nums">{p.rating ? `${p.rating} / 5` : "—"}</TableCell>
+            <TableCell className="text-right font-medium tabular-nums">{p.rating ? `${p.rating} / 5` : "-"}</TableCell>
             <TableCell className="text-right font-medium tabular-nums">
-              {p.reviews != null ? fmt(p.reviews) : "—"}
+              {p.reviews != null ? fmt(p.reviews) : "-"}
             </TableCell>
             <TableCell className="text-muted-foreground">{p.source}</TableCell>
           </TableRow>
