@@ -7,7 +7,10 @@ import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
 import 'dotenv/config';
 
-export const streamTimeout = 5000;
+// How long streamed (unawaited) loader/action promises may stay pending before
+// they're rejected. The analysis action streams its stages, and news APIs can
+// be slow, so this is well above the 5s default.
+export const streamTimeout = 30_000;
 
 export default async function handleRequest(
   request: Request,

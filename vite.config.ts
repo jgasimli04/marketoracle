@@ -1,6 +1,8 @@
 import { reactRouter } from "@react-router/dev/vite";
 import { defineConfig, type UserConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
+import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 
 // Related: https://github.com/remix-run/remix/issues/2835#issuecomment-1144102176
 // Replace the HOST env var with SHOPIFY_APP_URL so that it doesn't break the Vite server.
@@ -36,6 +38,9 @@ if (host === "localhost") {
 }
 
 export default defineConfig({
+  resolve: {
+    alias: { "~": fileURLToPath(new URL("./app", import.meta.url)) },
+  },
   server: {
     allowedHosts: [host],
     cors: {
@@ -49,6 +54,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    tailwindcss(),
     reactRouter(),
     tsconfigPaths(),
   ],
@@ -56,6 +62,22 @@ export default defineConfig({
     assetsInlineLimit: 0,
   },
   optimizeDeps: {
-    include: ["@shopify/app-bridge-react"],
+    // Pre-bundle every client dep up front. If Vite discovers one mid-session it
+    // re-optimizes, and an open tab can end up with two copies of react-router
+    // ("useLoaderData must be used within a data router").
+    include: [
+      "@shopify/app-bridge-react",
+      "@shopify/shopify-app-react-router/react",
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react-router",
+      "react-router/dom",
+      "lucide-react",
+      "radix-ui",
+      "class-variance-authority",
+      "clsx",
+      "tailwind-merge",
+    ],
   },
 }) satisfies UserConfig;

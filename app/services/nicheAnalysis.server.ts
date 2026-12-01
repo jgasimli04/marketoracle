@@ -3,6 +3,10 @@
  * Author: Javad Gasimli
  */
 
+import { priceRange, pts } from "~/lib/report";
+import type { ScoreExplanation, ScorePart, SourceChecks } from "~/lib/report";
+import { isBigPlayer } from "~/lib/marketplaces";
+
 //types
 
 interface SerperProduct {
@@ -53,6 +57,8 @@ export interface NicheAnalysis {
     analyzedAt: string;
     signalCount: number;
     creditsUsed: number;
+    /** Set by the orchestrator: whether each Google source answered, and when. */
+    sources?: Pick<SourceChecks, "shopping" | "search">;
   };
   scores: {
     overall: number;
@@ -60,6 +66,18 @@ export interface NicheAnalysis {
     competition: number;
     demand: number;
     priceHealth: number;
+  };
+  /**
+   * The arithmetic behind each score. Competition is explained as ease
+   * (100 − scores.competition), which is how the report shows it.
+   * Missing on reports saved before explanations existed.
+   */
+  explain?: {
+    overall: ScoreExplanation;
+    opportunity: ScoreExplanation;
+    demand: ScoreExplanation;
+    competitionEase: ScoreExplanation;
+    priceHealth: ScoreExplanation;
   };
   labels: {
     verdict: "GO" | "CAUTION" | "KILL";
@@ -120,12 +138,36 @@ export interface NicheAnalysis {
     rating?: number;
     reviews?: number;
     source: string;
+    /** The product's listing. Missing on reports saved before links were kept. */
+    link?: string;
   }[];
 }
 
 //helpers
 
-const BIG_PLAYERS = ["amazon", "ebay", "walmart", "target", "aliexpress", "etsy", "wayfair", "costco", "bestbuy"];
+/** Turns a buyer question into a line of ad copy; `i` rotates the phrasing so a list doesn't repeat itself. */
+function adHook(question: string, i: number): string {
+  const bare = question.trim().replace(/\s+/g, " ").replace(/\?+$/, "");
+  if (/^how to /i.test(bare)) return `Learn ${bare.charAt(0).toLowerCase()}${bare.slice(1)}, the easy way.`;
+  const q = `“${bare}?”`;
+  const templates = [
+    `Still asking ${q} Here’s the answer.`,
+    `${q} You’re not the only one wondering.`,
+    `The quick answer to ${q}`,
+  ];
+  return templates[i % templates.length];
+}
+
+/** The URL if it's http(s), else undefined, so a stored link can't carry a javascript: URL. */
+function safeHttpUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function parsePrice(priceStr?: string): number {
   if (!priceStr) return 0;
@@ -156,109 +198,122 @@ function standardDeviation(arr: number[]): number {
   return Math.sqrt(squareDiffs.reduce((a, b) => a + b, 0) / arr.length);
 }
 
-function isBigPlayer(source: string): boolean {
-  const normalized = source.toLowerCase();
-  return BIG_PLAYERS.some((player) => normalized.includes(player));
-}
-
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
 //perculators
+// The "How we score" page (app/components/dashboard/ScoringGuide.tsx) describes
+// these rules in plain words. Change both together.
+// Each calculator returns its score plus the arithmetic behind it, so the report
+// can show "Competition 38 = 22 sellers (−40), 45% on big marketplaces (−13)…".
 
-function calculateCompetitionScore(
+interface Scored {
+  score: number;
+  explanation: ScoreExplanation;
+}
+
+function scored(base: number, parts: ScorePart[], baseLabel?: string): Scored {
+  const raw = parts.reduce((sum, p) => sum + p.points, base);
+  return { score: clamp(Math.round(raw), 0, 100), explanation: { base, baseLabel, parts } };
+}
+
+/** Ease of competing: 100 = open field, 0 = saturated. scores.competition stores 100 − this. */
+function calculateCompetitionEase(
   uniqueSellers: number,
   marketplaceDominance: number,
   top3Concentration: number,
   reviewBarrier: number
-): number {
-  let score = 100;
-
-  // More sellers = more competition
-  if (uniqueSellers <= 5) score -= 0;
-  else if (uniqueSellers <= 15) score -= 20;
-  else if (uniqueSellers <= 30) score -= 40;
-  else score -= 60;
-
-  // Amazon/eBay/Walmart dominance = hard to compete
-  score -= marketplaceDominance * 0.3;
-
-  // Top 3 control market = oligopoly
-  if (top3Concentration > 70) score -= 20;
-  else if (top3Concentration > 50) score -= 10;
-
-  // Need lots of reviews to compete = barrier
-  if (reviewBarrier > 500) score -= 20;
-  else if (reviewBarrier > 200) score -= 10;
-  else if (reviewBarrier > 50) score -= 5;
-
-  return clamp(score, 0, 100);
+): Scored {
+  return scored(
+    100,
+    [
+      // More sellers = more competition
+      {
+        label: `${uniqueSellers} seller${uniqueSellers === 1 ? "" : "s"}`,
+        points: uniqueSellers <= 5 ? 0 : uniqueSellers <= 15 ? -20 : uniqueSellers <= 30 ? -40 : -60,
+      },
+      // Amazon/eBay/Walmart dominance = hard to compete
+      {
+        label: `${Math.round(marketplaceDominance)}% of listings on big marketplaces`,
+        points: pts(-marketplaceDominance * 0.3),
+      },
+      // Top 3 control market = oligopoly
+      {
+        label: `Top 3 sellers hold ${Math.round(top3Concentration)}% of listings`,
+        points: top3Concentration > 70 ? -20 : top3Concentration > 50 ? -10 : 0,
+      },
+      // Need lots of reviews to compete = barrier
+      {
+        label: `${Math.round(reviewBarrier).toLocaleString("en-US")} reviews you'd need to compete`,
+        points: reviewBarrier > 500 ? -20 : reviewBarrier > 200 ? -10 : reviewBarrier > 50 ? -5 : 0,
+      },
+    ],
+    "Open market"
+  );
 }
 
 function calculateDemandScore(
   relatedKeywords: number,
   questions: number,
   organicResults: number
-): number {
-  let score = 0;
-
-  // More keyword variations = more search interest
-  score += Math.min(relatedKeywords * 8, 40);
-
-  // Questions = active buyer research
-  score += Math.min(questions * 15, 30);
-
-  // Full SERP = established category
-  if (organicResults >= 10) score += 20;
-  else if (organicResults >= 5) score += 10;
-
+): Scored {
+  const parts: ScorePart[] = [
+    // More keyword variations = more search interest
+    { label: `${relatedKeywords} related searches`, points: Math.min(relatedKeywords * 8, 40) },
+    // Questions = active buyer research
+    { label: `${questions} buyer questions`, points: Math.min(questions * 15, 30) },
+    // Full SERP = established category
+    { label: `${organicResults} search results`, points: organicResults >= 10 ? 20 : organicResults >= 5 ? 10 : 0 },
+  ];
   // Bonus for strong signals
-  if (relatedKeywords >= 5 && questions >= 2) score += 10;
-
-  return clamp(score, 0, 100);
+  if (relatedKeywords >= 5 && questions >= 2) {
+    parts.push({ label: "Bonus: many searches and questions together", points: 10 });
+  }
+  return scored(0, parts);
 }
 
-function calculatePriceHealthScore(prices: number[], priceDispersion: number): number {
-  if (prices.length === 0) return 0;
+function calculatePriceHealthScore(prices: number[], priceDispersion: number, currency: string): Scored {
+  if (prices.length === 0) return scored(0, [{ label: "No prices found", points: 0 }]);
 
-  let score = 50;
   const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
   const min = Math.min(...prices);
-
-  // High dispersion = pricing freedom
-  if (priceDispersion > 0.5) score += 25;
-  else if (priceDispersion > 0.3) score += 15;
-  else if (priceDispersion > 0.15) score += 5;
-  else score -= 10; // Tight = race to bottom
-
   // Big gap between min and avg = price floor risk
   const floorRisk = (avg - min) / avg;
-  if (floorRisk > 0.7) score -= 20;
-  else if (floorRisk > 0.5) score -= 10;
 
-  // Low avg price = thin margins
-  if (avg < 15) score -= 15;
-  else if (avg < 25) score -= 5;
-  else if (avg > 50) score += 10;
-
-  return clamp(score, 0, 100);
+  return scored(
+    50,
+    [
+      // High dispersion = pricing freedom; tight = race to bottom
+      {
+        label: `Price range: ${priceRange(priceDispersion).label.toLowerCase()}`,
+        points: priceDispersion > 0.5 ? 25 : priceDispersion > 0.3 ? 15 : priceDispersion > 0.15 ? 5 : -10,
+      },
+      {
+        label: `Cheapest listing is ${Math.round(floorRisk * 100)}% below average`,
+        points: floorRisk > 0.7 ? -20 : floorRisk > 0.5 ? -10 : 0,
+      },
+      // Low avg price = thin margins
+      {
+        label: `Average price ${currency}${avg.toFixed(2)}`,
+        points: avg < 15 ? -15 : avg < 25 ? -5 : avg > 50 ? 10 : 0,
+      },
+    ],
+    "Starting point"
+  );
 }
 
 function calculateOpportunityScore(
-  competitionScore: number,
+  competitionEase: number,
   demandScore: number,
   priceHealthScore: number
-): number {
+): Scored {
   // High demand + LOW competition + healthy pricing = opportunity
-  const competitionInverted = 100 - competitionScore;
-
-  const weighted =
-    demandScore * 0.35 +
-    competitionInverted * 0.4 +
-    priceHealthScore * 0.25;
-
-  return clamp(Math.round(weighted), 0, 100);
+  return scored(0, [
+    { label: `Demand ${demandScore} × 35%`, points: pts(demandScore * 0.35) },
+    { label: `Ease of competing ${competitionEase} × 40%`, points: pts(competitionEase * 0.4) },
+    { label: `Price health ${priceHealthScore} × 25%`, points: pts(priceHealthScore * 0.25) },
+  ]);
 }
 
 function getVerdict(
@@ -344,11 +399,22 @@ export function analyzeNiche(data: SerperResponse): NicheAnalysis {
     : 0;
 
   // Calculate scores
-  const competitionScore = calculateCompetitionScore(uniqueSellers, marketplaceDominance, top3Concentration, reviewBarrier);
-  const demandScore = calculateDemandScore(relatedSearches.length, questions.length, organic.length);
-  const priceHealthScore = calculatePriceHealthScore(prices, priceDispersion);
-  const opportunityScore = calculateOpportunityScore(competitionScore, demandScore, priceHealthScore);
-  const overallScore = Math.round(opportunityScore * 0.5 + demandScore * 0.25 + priceHealthScore * 0.25);
+  const ease = calculateCompetitionEase(uniqueSellers, marketplaceDominance, top3Concentration, reviewBarrier);
+  // Everything downstream (labels, verdict, recommendations, opportunity) reads
+  // competition as intensity: higher = more crowded.
+  const competitionScore = 100 - ease.score;
+  const demand = calculateDemandScore(relatedSearches.length, questions.length, organic.length);
+  const demandScore = demand.score;
+  const priceHealth = calculatePriceHealthScore(prices, priceDispersion, currency);
+  const priceHealthScore = priceHealth.score;
+  const opportunity = calculateOpportunityScore(ease.score, demandScore, priceHealthScore);
+  const opportunityScore = opportunity.score;
+  const overall = scored(0, [
+    { label: `Opportunity ${opportunityScore} × 50%`, points: pts(opportunityScore * 0.5) },
+    { label: `Demand ${demandScore} × 25%`, points: pts(demandScore * 0.25) },
+    { label: `Price health ${priceHealthScore} × 25%`, points: pts(priceHealthScore * 0.25) },
+  ]);
+  const overallScore = overall.score;
 
   const { verdict, reason } = getVerdict(overallScore, competitionScore, demandScore);
 
@@ -367,6 +433,13 @@ export function analyzeNiche(data: SerperResponse): NicheAnalysis {
       competition: competitionScore,
       demand: demandScore,
       priceHealth: priceHealthScore,
+    },
+    explain: {
+      overall: overall.explanation,
+      opportunity: opportunity.explanation,
+      demand: demand.explanation,
+      competitionEase: ease.explanation,
+      priceHealth: priceHealth.explanation,
     },
     labels: {
       verdict,
@@ -388,7 +461,8 @@ export function analyzeNiche(data: SerperResponse): NicheAnalysis {
         over100: prices.filter((p) => p >= 100).length,
       },
       priceDispersion: Math.round(priceDispersion * 100) / 100,
-      suggestedEntry: Math.round(prices[Math.floor(prices.length * 0.25)] || priceAvg),
+      // 25th percentile: cheaper than three in four listings.
+      suggestedEntry: Math.round([...prices].sort((a, b) => a - b)[Math.floor(prices.length * 0.25)] || priceAvg),
     },
     competition: {
       totalSellers: products.length,
@@ -421,11 +495,7 @@ export function analyzeNiche(data: SerperResponse): NicheAnalysis {
         .filter((q) => /for |best |cheap |premium |custom |women|men|kids/i.test(q))
         .slice(0, 5),
       contentAngles: questions.map((q) => q.question),
-      adCopyHooks: questions.map((q) => {
-        if (q.question.toLowerCase().startsWith("what ")) return `Discover ${q.question.slice(5)}`;
-        if (q.question.toLowerCase().startsWith("how ")) return `Learn ${q.question}`;
-        return q.question;
-      }).slice(0, 5),
+      adCopyHooks: questions.map((q, i) => adHook(q.question, i)).slice(0, 5),
       underservedNiches: relatedSearches
         .filter((r) => !products.some((p) => p.title.toLowerCase().includes(r.query.toLowerCase())))
         .map((r) => r.query)
@@ -467,6 +537,7 @@ export function analyzeNiche(data: SerperResponse): NicheAnalysis {
         rating: p.rating,
         reviews: p.ratingCount,
         source: p.source,
+        link: safeHttpUrl(p.link),
       })),
   };
 }

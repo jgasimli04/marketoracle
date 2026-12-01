@@ -1,0 +1,8 @@
+<!-- Approximation of the Oraken triangle pattern (spec §5). Replace with the designer's tile before production. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <rect width="48" height="48" fill="#000B14"/>
+  <path d="M0 0 L12 12 L0 12 Z" fill="#3351FF"/>
+  <path d="M12 0 L24 12 L12 12 Z" fill="#3386FF"/>
+  <path d="M24 24 L36 36 L24 36 Z" fill="#3351FF"/>
+  <path d="M36 24 L48 36 L36 36 Z" fill="#3386FF"/>
+</svg>

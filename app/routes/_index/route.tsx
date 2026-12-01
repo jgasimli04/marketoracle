@@ -2,8 +2,12 @@ import type { LoaderFunctionArgs } from "react-router";
 import { redirect, Form, useLoaderData } from "react-router";
 
 import { login } from "../../shopify.server";
-
-import styles from "./styles.module.css";
+import { Lockup, OrakenMark } from "~/components/brand";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const url = new URL(request.url);
@@ -15,43 +19,87 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { showForm: Boolean(login) };
 };
 
+const FEATURES = [
+  {
+    title: "Price intelligence",
+    body: "See the price range, the suggested entry price and a 7-day forecast for any product.",
+  },
+  {
+    title: "Competition map",
+    body: "Know who sells, how concentrated the market is and how many reviews you need to compete.",
+  },
+  {
+    title: "A clear signal",
+    body: "Demand, news sentiment and tariff alerts combine into one call: enter, wait or avoid.",
+  },
+];
+
 export default function App() {
   const { showForm } = useLoaderData<typeof loader>();
 
   return (
-    <div className={styles.index}>
-      <div className={styles.content}>
-        <h1 className={styles.heading}>A short heading about [your app]</h1>
-        <p className={styles.text}>
-          A tagline about [your app] that describes your value proposition.
-        </p>
-        {showForm && (
-          <Form className={styles.form} method="post" action="/auth/login">
-            <label className={styles.label}>
-              <span>Shop domain</span>
-              <input className={styles.input} type="text" name="shop" />
-              <span>e.g: my-shop-domain.myshopify.com</span>
-            </label>
-            <button className={styles.button} type="submit">
-              Log in
-            </button>
-          </Form>
-        )}
-        <ul className={styles.list}>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
-          <li>
-            <strong>Product feature</strong>. Some detail about your feature and
-            its benefit to your customer.
-          </li>
+    <div className="hero-surface relative min-h-screen overflow-hidden bg-fixed">
+      {/* Brand pattern edge strip (spec §12) */}
+      <div className="bg-pattern absolute inset-y-0 right-0 hidden w-12 opacity-50 md:block" aria-hidden />
+
+      <main className="relative mx-auto grid max-w-[1200px] gap-12 px-4 pt-4 pb-12 sm:px-6 sm:pt-8 sm:pb-16">
+        <header>
+          <Lockup />
+        </header>
+
+        <section className="grid min-h-[60vh] items-center gap-12 md:grid-cols-[1.3fr_1fr]">
+          <div className="grid max-w-[640px] justify-items-start gap-6">
+            <Badge variant="signal">For Shopify merchants</Badge>
+            <h1 className="text-[40px] leading-11 font-extrabold tracking-[-0.02em] text-balance sm:text-[56px] sm:leading-[60px]">
+              Read the market before you stock it.
+            </h1>
+            <p className="text-lg text-muted-foreground">
+              MarketOracle checks prices, sellers, search demand and the news for any product, then shows you the
+              evidence behind every call.
+            </p>
+
+            {showForm && (
+              <Form
+                method="post"
+                action="/auth/login"
+                className="flex w-full max-w-[520px] flex-col gap-3 sm:flex-row sm:items-end"
+              >
+                <div className="grid flex-1 gap-2">
+                  <Label htmlFor="shop">Shop domain</Label>
+                  <Input id="shop" type="text" name="shop" placeholder="my-shop.myshopify.com" autoComplete="on" />
+                </div>
+                <Button type="submit" size="lg">
+                  Log in
+                </Button>
+              </Form>
+            )}
+          </div>
+
+          <div
+            className="hidden aspect-square place-items-center rounded-full bg-[radial-gradient(closest-side,rgba(51,81,255,0.35),transparent)] text-white md:grid"
+            aria-hidden
+          >
+            <OrakenMark size={320} animated />
+          </div>
+        </section>
+
+        <ul className="grid gap-4 md:grid-cols-3">
+          {FEATURES.map((f) => (
+            <li key={f.title}>
+              <Card className="h-full gap-3 bg-card/80 backdrop-blur">
+                <CardHeader>
+                  <CardTitle className="text-xl tracking-[-0.01em]">
+                    <h2>{f.title}</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CardDescription>{f.body}</CardDescription>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
         </ul>
-      </div>
+      </main>
     </div>
   );
 }

@@ -1,0 +1,214 @@
+/* MarketOracle — Tailwind v4 + shadcn/ui theme mapped to the Oraken brand
+   Spec: docs/brand/MarketOracle-Brand-Technical-Spec.md */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------- Light theme ---------- */
+:root {
+  --background: #f4f8ff; /* surface-mist */
+  --foreground: #000b14;
+  --card: #ffffff;
+  --card-foreground: #000b14;
+  --popover: #ffffff;
+  --popover-foreground: #000b14;
+  --primary: #3351ff; /* brand-electric */
+  --primary-foreground: #ffffff;
+  --secondary: #dce8ff; /* surface-ice */
+  --secondary-foreground: #000b14;
+  --muted: #dce8ff;
+  --muted-foreground: rgba(0, 11, 20, 0.6);
+  --accent: #dce8ff;
+  --accent-foreground: #000b14;
+  --destructive: #ff4d6a;
+  --border: rgba(0, 11, 20, 0.08);
+  --input: rgba(0, 11, 20, 0.14);
+  --ring: #3386ff;
+
+  /* Multi-series chart order (spec §6) */
+  --chart-1: #3351ff;
+  --chart-2: #3386ff;
+  --chart-3: #000b14;
+  --chart-4: #8fb4ff;
+  --chart-5: #1a2b8c;
+
+  /* Single-series bars and the two seller groups (validated: dataviz palette checks) */
+  --chart-bar: #5c9bff;
+  --seg-marketplace: #2a3fcc;
+  --seg-independent: #5c9bff;
+  /* Solid surface behind chart marks, for the 2px ring on overlapping marks */
+  --card-surface: #ffffff;
+
+  /* Brand extras */
+  --sky: #3386ff;
+  --electric: #3351ff;
+  --ink: #000b14;
+  --accent-text: #3351ff; /* links / accent text on light */
+  --up: #3386ff;
+  --down: #000b14;
+  --track: rgba(0, 11, 20, 0.08);
+  --drop-line: rgba(0, 11, 20, 0.35);
+  --orb: #dce8ff;
+  --shadow-card: 0 8px 24px rgba(0, 11, 20, 0.08);
+}
+
+/* ---------- Dark theme (app default) ---------- */
+.dark {
+  --background: #000b14;
+  --foreground: #ffffff;
+  --card: #0a1622; /* surface-ink-2 */
+  --card-foreground: #ffffff;
+  --popover: #0a1622;
+  --popover-foreground: #ffffff;
+  --primary: #3351ff;
+  --primary-foreground: #ffffff;
+  --secondary: #12212f; /* surface-ink-3 */
+  --secondary-foreground: #ffffff;
+  --muted: #12212f;
+  --muted-foreground: rgba(255, 255, 255, 0.64);
+  --accent: #12212f;
+  --accent-foreground: #ffffff;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #3386ff;
+  --chart-3: #ffffff;
+  --seg-marketplace: #3351ff;
+  --card-surface: #0a1622;
+
+  --accent-text: #3386ff; /* sky on ink for contrast */
+  --down: rgba(255, 255, 255, 0.64);
+  --track: rgba(255, 255, 255, 0.08);
+  --drop-line: rgba(255, 255, 255, 0.28);
+  --orb: rgba(51, 81, 255, 0.1);
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color-scheme: dark;
+}
+
+/* Hero surfaces stay dark in both themes */
+.hero-surface {
+  --foreground: #ffffff;
+  --card-foreground: #ffffff;
+  --muted-foreground: rgba(255, 255, 255, 0.72);
+  --border: rgba(255, 255, 255, 0.14);
+  --secondary: #12212f;
+  --input: rgba(255, 255, 255, 0.14);
+  --accent-text: #3386ff;
+  --down: rgba(255, 255, 255, 0.64);
+  --track: rgba(255, 255, 255, 0.14);
+  --drop-line: rgba(255, 255, 255, 0.28);
+  --card-surface: #000b14;
+  background:
+    radial-gradient(60% 60% at 70% 30%, rgba(51, 81, 255, 0.85) 0%, rgba(51, 81, 255, 0) 70%),
+    radial-gradient(50% 50% at 20% 90%, rgba(51, 134, 255, 0.55) 0%, rgba(51, 134, 255, 0) 70%),
+    #000b14;
+  color: #ffffff;
+}
+
+@theme inline {
+  --font-sans: "Albert Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sky: var(--sky);
+  --color-electric: var(--electric);
+  --color-ink: var(--ink);
+  --color-accent-text: var(--accent-text);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-track: var(--track);
+
+  /* Brand radii (spec §7): sm 8 · md 16 · lg/xl 24 */
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 24px;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-glow: 0 0 48px rgba(51, 81, 255, 0.35);
+  --ease-brand: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}
+
+/* ---------- Brand-only pieces Tailwind doesn't cover ---------- */
+@layer components {
+  .bg-pattern {
+    background-color: #000b14;
+    background-image: url("/brand/pattern-tile.svg");
+    background-size: 48px 48px;
+  }
+
+  .orbit-spin {
+    transform-box: view-box;
+    animation: orbit-spin 10s linear infinite;
+  }
+  .orbit-spin--rev {
+    animation-duration: 8s;
+    animation-direction: reverse;
+  }
+
+  .chart-line {
+    stroke-dasharray: var(--len, 2000);
+    animation: chart-draw 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .chart-pt,
+  .fade-up {
+    animation: fade-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes chart-draw {
+  from {
+    stroke-dashoffset: var(--len, 2000);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-spin,
+  .chart-line,
+  .chart-pt,
+  .fade-up {
+    animation: none !important;
+  }
+}

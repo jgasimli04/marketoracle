@@ -13,6 +13,9 @@ import {
   type RegulatoryAlert
 } from "./newsdata.server";
 import { db } from "./db.server";
+import type { SourceCheck, SourceChecks, SourceKey } from "~/lib/report";
+
+export type { SourceCheck, SourceChecks, SourceKey };
 
 // ================================================
 // TYPE DEFINITIONS
@@ -29,9 +32,17 @@ export interface ComprehensiveAnalysis {
       newsArticles: number;
       historicalDays: number;
     };
+    /** Which sources answered, and when. Missing on older saved reports (see reportSources). */
+    sources?: SourceChecks;
   };
 
   nicheAnalysis: NicheAnalysis;
+
+  /**
+   * Daily averages from earlier runs of this keyword (last 30 days), ending with
+   * this run. Feeds the verdict card's sparklines. Missing on older saved reports.
+   */
+  history?: TrendPoint[];
 
   sentimentAnalysis: {
     score: number;
@@ -63,6 +74,8 @@ export interface ComprehensiveAnalysis {
     confidence: number;
     confidenceLabel: string;
     slope: number | null;
+    /** Days of stored snapshots the forecast had to work with. Missing on older saved reports. */
+    historyDays?: number;
     factors: Array<{
       name: string;
       correlation: number;
@@ -83,187 +96,265 @@ export interface ComprehensiveAnalysis {
   };
 }
 
+/** One day of stored snapshots. Null where that day has no data for the measure. */
+export interface TrendPoint {
+  /** YYYY-MM-DD */
+  date: string;
+  price: number | null;
+  /** −1…1, like sentimentAnalysis.score. */
+  sentiment: number | null;
+}
+
 // ================================================
 // MAIN ANALYSIS FUNCTION
 // ================================================
 
-export async function comprehensiveAnalysis(
-  keyword: string,
-  country: string
-): Promise<ComprehensiveAnalysis> {
+/** Outcome of one data source, for the progress list while an analysis runs. */
+export interface SourceStatus {
+  ok: boolean;
+  /** Short result summary, e.g. "48 listings". */
+  detail: string;
+}
+
+export interface NewsInsights {
+  sentimentAnalysis: ComprehensiveAnalysis['sentimentAnalysis'];
+  regulatoryAlerts: ComprehensiveAnalysis['regulatoryAlerts'];
+  sources: Pick<SourceChecks, 'news' | 'alerts'>;
+}
+
+/** Thrown by the market stage when neither Google source answered: there is nothing to score. */
+export class NoMarketDataError extends Error {
+  constructor() {
+    super('Google Shopping and Google Search are both unavailable');
+    this.name = 'NoMarketDataError';
+  }
+}
+
+/**
+ * An analysis in flight. Each promise settles as soon as its inputs arrive, so a
+ * route can return them unawaited and React Router streams them to <Await>.
+ * Source promises never reject (a failed source resolves with ok: false).
+ */
+export interface StreamedAnalysis {
+  sources: Record<SourceKey, Promise<SourceStatus>>;
+  /** Serper data: scores, pricing, demand, competition, products. Usually first. */
+  market: Promise<NicheAnalysis>;
+  /** NewsData + tariffs: sentiment and trade alerts. */
+  news: Promise<NewsInsights>;
+  /** Price regression on stored history. */
+  forecast: Promise<ComprehensiveAnalysis['predictions']>;
+  /** Everything, plus the verdict. Settles last. */
+  report: Promise<ComprehensiveAnalysis>;
+}
+
+/** Resolve to null instead of rejecting, so one failed source doesn't sink the report. */
+function settle<T>(promise: Promise<T>, source: string): Promise<T | null> {
+  return promise.catch((error) => {
+    console.error(`[analysis] ${source} failed:`, error);
+    return null;
+  });
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+const UNAVAILABLE: SourceStatus = { ok: false, detail: 'No response' };
+
+/** When a source settled, and whether it produced data. */
+function check(promise: Promise<unknown>): Promise<SourceCheck> {
+  return promise.then((value) => ({ ok: value !== null, checkedAt: new Date().toISOString() }));
+}
+
+export function startAnalysis(keyword: string, country: string): StreamedAnalysis {
   const startTime = Date.now();
 
   // ========================================
   // PARALLEL DATA FETCHING
   // ========================================
 
-  const [
-    searchResults,
-    shoppingResults,
-    sentimentData,
-    regulatoryNews,
-    historicalData,
-    priceRegression,
-    factorImpact,
-    tariffData,
-  ] = await Promise.allSettled([
-    // Serper data
-    searchGoogle(keyword, country),
-    searchShopping(keyword, country),
-
-    // NewsData sentiment
-    aggregateSentiment(keyword, {
-      countries: [country],
-      timeframeHours: 24
-    }),
-
-    // Regulatory monitoring
+  const search = settle(searchGoogle(keyword, country), 'search');
+  const shopping = settle(searchShopping(keyword, country), 'shopping');
+  const sentiment = settle(
+    aggregateSentiment(keyword, { countries: [country], timeframeHours: 24 }),
+    'sentiment'
+  );
+  const regulatory = settle(
     monitorRegulatoryNews({
       targetCountries: [country, 'cn'],
       customKeywords: [keyword],
-      timeframeHours: 48
+      timeframeHours: 48,
     }),
+    'regulatory'
+  );
+  const historical = settle(fetchHistoricalData(keyword, country, 30), 'history').then((v) => v ?? []);
+  const regression = settle(fetchPriceRegression(keyword, country), 'regression');
+  const factors = settle(fetchFactorImpact(keyword, country), 'factors').then((v) => v ?? []);
+  const tariff = settle(fetchTariffData(keyword, country), 'tariff');
+  const trend = settle(fetchTrendSeries(keyword, country, 30), 'trend').then((v) => v ?? []);
 
-    // Historical snapshots from DB
-    fetchHistoricalData(keyword, country, 30),
+  const relevantAlerts = regulatory.then((r) => filterRelevantAlerts(r ?? [], keyword));
 
-    // PostgreSQL regression analysis
-    fetchPriceRegression(keyword, country),
-
-    // Factor correlation analysis
-    fetchFactorImpact(keyword, country),
-
-    // Tariff lookup
-    fetchTariffData(keyword, country),
-  ]);
+  const checks = {
+    shopping: check(shopping),
+    search: check(search),
+    news: check(sentiment),
+    alerts: check(regulatory),
+  };
 
   // ========================================
-  // EXTRACT RESULTS (HANDLE FAILURES)
+  // PER-SOURCE PROGRESS
   // ========================================
 
-  const search = searchResults.status === 'fulfilled' ? searchResults.value : null;
-  const shopping = shoppingResults.status === 'fulfilled' ? shoppingResults.value : null;
-  const sentiment = sentimentData.status === 'fulfilled' ? sentimentData.value : null;
-  const regulatory = regulatoryNews.status === 'fulfilled' ? regulatoryNews.value : [];
-  const historical = historicalData.status === 'fulfilled' ? historicalData.value : [];
-  const regression = priceRegression.status === 'fulfilled' ? priceRegression.value : null;
-  const factors = factorImpact.status === 'fulfilled' ? factorImpact.value : [];
-  const tariff = tariffData.status === 'fulfilled' ? tariffData.value : null;
+  const sources: StreamedAnalysis['sources'] = {
+    shopping: shopping.then((r) => (r ? { ok: true, detail: plural(r.shopping?.length ?? 0, 'listing') } : UNAVAILABLE)),
+    search: search.then((r) => (r ? { ok: true, detail: plural(r.organic?.length ?? 0, 'result') } : UNAVAILABLE)),
+    news: sentiment.then((r) => (r ? { ok: true, detail: plural(r.totalArticles ?? 0, 'article') } : UNAVAILABLE)),
+    alerts: Promise.all([regulatory, relevantAlerts]).then(([r, relevant]) =>
+      r === null
+        ? UNAVAILABLE
+        : { ok: true, detail: relevant.length ? plural(relevant.length, 'alert') : 'No active alerts' }
+    ),
+  };
 
   // ========================================
   // CORE NICHE ANALYSIS
   // ========================================
 
-  const nicheAnalysis = analyzeNiche({
-    keyword,
-    country,
-    search: search || { organic: [], peopleAlsoAsk: [], relatedSearches: [] },
-    shopping: shopping || { shopping: [] },
-  });
+  const market = Promise.all([search, shopping, checks.search, checks.shopping]).then(
+    ([s, sh, searchCheck, shoppingCheck]) => {
+      // With neither source there are no prices, sellers or searches: scoring would invent a verdict.
+      if (!s && !sh) throw new NoMarketDataError();
+      const niche = analyzeNiche({
+        keyword,
+        country,
+        search: s || { organic: [], peopleAlsoAsk: [], relatedSearches: [] },
+        shopping: sh || { shopping: [] },
+      });
+      niche.meta.sources = { shopping: shoppingCheck, search: searchCheck };
+      return niche;
+    }
+  );
 
   // ========================================
-  // SENTIMENT ANALYSIS
+  // SENTIMENT + REGULATORY
   // ========================================
 
-  const sentimentTrend = calculateSentimentTrend(historical);
-
-  const sentimentAnalysis = {
-    score: sentiment?.sentimentScore ?? 0,
-    distribution: {
-      positive: sentiment?.positiveCount ?? 0,
-      neutral: sentiment?.neutralCount ?? 0,
-      negative: sentiment?.negativeCount ?? 0,
-    },
-    trend: sentimentTrend,
-    confidence: sentiment?.confidence ?? 'LOW',
-    topPositiveHeadlines: sentiment?.topPositiveHeadlines ?? [],
-    topNegativeHeadlines: sentiment?.topNegativeHeadlines ?? [],
-  };
-
-  // ========================================
-  // REGULATORY ANALYSIS
-  // ========================================
-
-  const relevantAlerts = filterRelevantAlerts(regulatory, keyword);
-
-  const regulatoryAlerts = {
-    hasActiveAlerts: relevantAlerts.length > 0,
-    alertCount: relevantAlerts.length,
-    alerts: relevantAlerts.slice(0, 5),
-    tariffImpact: {
-      currentRate: tariff?.totalRate ?? null,
-      affectedCategories: tariff?.categories ?? [],
-    },
-  };
+  const news = Promise.all([sentiment, historical, relevantAlerts, tariff, checks.news, checks.alerts]).then(
+    ([s, hist, alerts, t, newsCheck, alertsCheck]): NewsInsights => ({
+      sources: { news: newsCheck, alerts: alertsCheck },
+      sentimentAnalysis: {
+        score: s?.sentimentScore ?? 0,
+        distribution: {
+          positive: s?.positiveCount ?? 0,
+          neutral: s?.neutralCount ?? 0,
+          negative: s?.negativeCount ?? 0,
+        },
+        trend: calculateSentimentTrend(hist),
+        confidence: s?.confidence ?? 'LOW',
+        topPositiveHeadlines: s?.topPositiveHeadlines ?? [],
+        topNegativeHeadlines: s?.topNegativeHeadlines ?? [],
+      },
+      regulatoryAlerts: {
+        hasActiveAlerts: alerts.length > 0,
+        alertCount: alerts.length,
+        alerts: alerts.slice(0, 5),
+        tariffImpact: {
+          currentRate: t?.totalRate ?? null,
+          affectedCategories: t?.categories ?? [],
+        },
+      },
+    })
+  );
 
   // ========================================
   // PREDICTIONS
   // ========================================
 
-  const currentPrice = nicheAnalysis.pricing.avg;
-  const predictedPrice = regression?.predictedPrice ?? currentPrice;
-  const priceChangePercent = currentPrice > 0
-    ? ((predictedPrice - currentPrice) / currentPrice) * 100
-    : 0;
+  const forecast = Promise.all([market, regression, factors, historical]).then(([niche, reg, fac, hist]) => {
+    const currentPrice = niche.pricing.avg;
+    const predictedPrice = reg?.predictedPrice ?? currentPrice;
+    const priceChangePercent = currentPrice > 0 ? ((predictedPrice - currentPrice) / currentPrice) * 100 : 0;
 
-  const predictions = {
-    priceTrend: determinePriceTrend(regression?.slope ?? 0),
-    predictedPrice7d: regression?.predictedPrice ?? null,
-    priceChangePercent: Math.round(priceChangePercent * 100) / 100,
-    confidence: regression?.rSquared ?? 0,
-    confidenceLabel: regression?.confidence ?? 'INSUFFICIENT',
-    slope: regression?.slope ?? null,
-    factors: factors.map(f => ({
-      name: f.factor,
-      correlation: f.correlation,
-      direction: f.impactDirection,
-      isSignificant: f.isSignificant,
-      interpretation: f.interpretation,
-    })),
-  };
-
-  // ========================================
-  // GENERATE RECOMMENDATIONS
-  // ========================================
-
-  const recommendations = generateRecommendations({
-    nicheAnalysis,
-    sentimentAnalysis,
-    predictions,
-    regulatoryAlerts,
-    historicalDataCount: historical.length,
+    return {
+      priceTrend: determinePriceTrend(reg?.slope ?? 0),
+      predictedPrice7d: reg?.predictedPrice ?? null,
+      priceChangePercent: Math.round(priceChangePercent * 100) / 100,
+      confidence: reg?.rSquared ?? 0,
+      confidenceLabel: reg?.confidence ?? 'INSUFFICIENT',
+      slope: reg?.slope ?? null,
+      historyDays: hist.length,
+      factors: fac.map((f) => ({
+        name: f.factor,
+        correlation: f.correlation,
+        direction: f.impactDirection,
+        isSignificant: f.isSignificant,
+        interpretation: f.interpretation,
+      })),
+    };
   });
 
   // ========================================
-  // STORE SNAPSHOT FOR FUTURE ANALYSIS
+  // RECOMMENDATIONS + FINAL REPORT
   // ========================================
 
-  await storeSnapshot(keyword, country, nicheAnalysis, sentiment);
+  const report = Promise.all([market, news, forecast, search, shopping, sentiment, historical, trend]).then(
+    async ([nicheAnalysis, n, predictions, s, sh, sent, hist, series]): Promise<ComprehensiveAnalysis> => {
+      const recommendations = generateRecommendations({
+        nicheAnalysis,
+        sentimentAnalysis: n.sentimentAnalysis,
+        predictions,
+        regulatoryAlerts: n.regulatoryAlerts,
+        historicalDataCount: hist.length,
+        newsAvailable: n.sources.news.ok,
+      });
 
-  // ========================================
-  // BUILD FINAL RESPONSE
-  // ========================================
+      // Snapshot feeds future forecasts; a failed write shouldn't lose this report.
+      await storeSnapshot(keyword, country, nicheAnalysis, sent).catch((error) =>
+        console.error('[analysis] snapshot failed:', error)
+      );
 
-  const processingTime = Date.now() - startTime;
+      return {
+        meta: {
+          keyword,
+          country: country.toUpperCase(),
+          analyzedAt: new Date().toISOString(),
+          processingTime: Date.now() - startTime,
+          dataQuality: {
+            serperDataPoints: (sh?.shopping?.length ?? 0) + (s?.organic?.length ?? 0),
+            newsArticles: sent?.totalArticles ?? 0,
+            historicalDays: hist.length,
+          },
+          sources: {
+            shopping: nicheAnalysis.meta.sources!.shopping,
+            search: nicheAnalysis.meta.sources!.search,
+            ...n.sources,
+          },
+        },
+        nicheAnalysis,
+        history: withToday(series, {
+          date: new Date().toISOString().slice(0, 10),
+          price: nicheAnalysis.pricing.avg > 0 ? nicheAnalysis.pricing.avg : null,
+          sentiment: (sent?.totalArticles ?? 0) > 0 ? n.sentimentAnalysis.score : null,
+        }),
+        sentimentAnalysis: n.sentimentAnalysis,
+        regulatoryAlerts: n.regulatoryAlerts,
+        predictions,
+        recommendations,
+      };
+    }
+  );
 
-  return {
-    meta: {
-      keyword,
-      country: country.toUpperCase(),
-      analyzedAt: new Date().toISOString(),
-      processingTime,
-      dataQuality: {
-        serperDataPoints: (shopping?.shopping?.length ?? 0) + (search?.organic?.length ?? 0),
-        newsArticles: sentiment?.totalArticles ?? 0,
-        historicalDays: historical.length,
-      },
-    },
-    nicheAnalysis,
-    sentimentAnalysis,
-    regulatoryAlerts,
-    predictions,
-    recommendations,
-  };
+  // A stage can still reject (e.g. analyzeNiche throws). Whoever consumes it handles
+  // that; this just keeps an abandoned stream from crashing the process.
+  for (const p of [market, news, forecast, report]) p.catch(() => {});
+
+  return { sources, market, news, forecast, report };
+}
+
+/** Run a full analysis and wait for the finished report. */
+export async function comprehensiveAnalysis(
+  keyword: string,
+  country: string
+): Promise<ComprehensiveAnalysis> {
+  return startAnalysis(keyword, country).report;
 }
 
 // ================================================
@@ -302,6 +393,53 @@ async function fetchHistoricalData(
     console.error('Historical data fetch failed:', error);
     return [];
   }
+}
+
+/**
+ * Daily average price and news sentiment for the sparklines, oldest first.
+ * Runs before this analysis stores its own snapshot, so today's run is added by withToday().
+ */
+async function fetchTrendSeries(keyword: string, country: string, days: number): Promise<TrendPoint[]> {
+  const [prices, tones] = await Promise.all([
+    db.query<{ date: string; value: number }>(`
+      SELECT TO_CHAR(DATE_TRUNC('day', captured_at), 'YYYY-MM-DD') AS date, AVG(price_avg)::FLOAT AS value
+      FROM niche_snapshots
+      WHERE keyword = $1 AND country = $2 AND price_avg > 0
+        AND captured_at >= NOW() - ($3 || ' days')::INTERVAL
+      GROUP BY 1
+    `, [keyword, country, days]),
+    db.query<{ date: string; value: number }>(`
+      SELECT TO_CHAR(DATE_TRUNC('day', captured_at), 'YYYY-MM-DD') AS date, AVG(sentiment_score)::FLOAT AS value
+      FROM news_sentiment
+      WHERE keyword = $1 AND total_articles > 0
+        AND captured_at >= NOW() - ($2 || ' days')::INTERVAL
+      GROUP BY 1
+    `, [keyword, days]),
+  ]);
+
+  const byDate = new Map<string, TrendPoint>();
+  const at = (date: string) => {
+    let p = byDate.get(date);
+    if (!p) byDate.set(date, (p = { date, price: null, sentiment: null }));
+    return p;
+  };
+  for (const r of prices.rows) at(r.date).price = Math.round(Number(r.value) * 100) / 100;
+  for (const r of tones.rows) at(r.date).sentiment = Math.round(Number(r.value) * 1000) / 1000;
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Replace (or add) today's point with this run's values, which are fresher than today's stored average. */
+function withToday(series: TrendPoint[], today: TrendPoint): TrendPoint[] {
+  const past = series.filter((p) => p.date < today.date);
+  const stored = series.find((p) => p.date === today.date);
+  return [
+    ...past,
+    {
+      date: today.date,
+      price: today.price ?? stored?.price ?? null,
+      sentiment: today.sentiment ?? stored?.sentiment ?? null,
+    },
+  ];
 }
 
 interface PriceRegressionRow {
@@ -505,8 +643,11 @@ function generateRecommendations(params: {
   predictions: ComprehensiveAnalysis['predictions'];
   regulatoryAlerts: ComprehensiveAnalysis['regulatoryAlerts'];
   historicalDataCount: number;
+  /** False when NewsData didn't answer: sentiment is then unknown, not neutral. */
+  newsAvailable?: boolean;
 }): ComprehensiveAnalysis['recommendations'] {
-  const { nicheAnalysis, sentimentAnalysis, predictions, regulatoryAlerts, historicalDataCount } = params;
+  const { nicheAnalysis, sentimentAnalysis, predictions, regulatoryAlerts, historicalDataCount, newsAvailable = true } =
+    params;
 
   const warnings: string[] = [...nicheAnalysis.risks.warnings];
   const opportunities: string[] = [...nicheAnalysis.opportunities.nicheAngles];
@@ -533,7 +674,9 @@ function generateRecommendations(params: {
   // SENTIMENT IMPACT
   // ========================================
 
-  if (sentimentAnalysis.score < -0.3) {
+  if (!newsAvailable) {
+    reasoning.push('News unavailable right now, so sentiment is not part of this verdict');
+  } else if (sentimentAnalysis.score < -0.3) {
     riskScore += 20;
     warnings.push(`Negative market sentiment (${(sentimentAnalysis.score * 100).toFixed(0)}%)`);
     reasoning.push('Negative news sentiment increases market risk');

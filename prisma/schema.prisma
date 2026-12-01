@@ -55,3 +55,35 @@ model MarketSignal {
   @@index([country])
   @@index([createdAt])
 }
+
+// Saved report from comprehensiveAnalysis(), scoped per shop. Summary columns
+// power the History list; `result` holds the full ComprehensiveAnalysis JSON.
+model Analysis {
+  id           String   @id @default(uuid())
+  shop         String
+  keyword      String
+  country      String
+  action       String   // 'ENTER' | 'WAIT' | 'AVOID'
+  riskLevel    String   // 'LOW' | 'MEDIUM' | 'HIGH'
+  overallScore Float
+  avgPrice     Float?
+  currency     String?
+  result       String   // JSON-encoded ComprehensiveAnalysis
+  /// Set while a read-only share link is live; null = not shared.
+  shareToken   String?  @unique
+  createdAt    DateTime @default(now())
+
+  @@index([shop, createdAt])
+}
+
+// Keywords a shop wants re-checked. Added from a report ("Track keyword") or Settings → Alerts.
+model WatchedKeyword {
+  id        String   @id @default(uuid())
+  shop      String
+  keyword   String   // as the merchant typed it
+  country   String   // lower-case market code
+  createdAt DateTime @default(now())
+
+  @@unique([shop, keyword, country])
+  @@index([shop, createdAt])
+}

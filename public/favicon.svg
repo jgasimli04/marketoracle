@@ -1,0 +1,13 @@
+<!-- Symbol-only mark (approximation). Replace with the designer's favicon.svg (spec §4.3). Outer ring dropped at small sizes. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#000B14"/>
+  <defs><mask id="m" maskUnits="userSpaceOnUse" x="300" y="780" width="480" height="380">
+    <rect x="300" y="780" width="480" height="380" fill="#fff"/><circle cx="585" cy="968" r="131" fill="#000"/>
+  </mask></defs>
+  <g transform="translate(-54.6 -122.9) scale(0.16)">
+    <g mask="url(#m)">
+      <ellipse cx="505" cy="992" rx="112" ry="48" transform="rotate(32 505 992)" fill="none" stroke="#3351FF" stroke-width="35"/>
+    </g>
+    <circle cx="585" cy="968" r="109" fill="none" stroke="#fff" stroke-width="44"/>
+  </g>
+</svg>

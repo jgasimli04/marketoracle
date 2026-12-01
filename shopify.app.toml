@@ -1,15 +1,19 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-client_id = "9dc4c44de648e30ac5a05b2a0c32883b"
-name = "market-oracle"
-application_url = "https://market-oracle.fly.dev"
+client_id = "44e36eceb10325ce1485a3f0db6da4c4"
+application_url = "https://example.com"
 embedded = true
+name = "market-oracle-v2"
 
-[build]
-automatically_update_urls_on_dev = true
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_orders,write_products"
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]
 
 [webhooks]
-api_version = "2026-01"
+api_version = "2027-01"
 
   [[webhooks.subscriptions]]
   topics = [ "app/uninstalled" ]
@@ -19,13 +23,6 @@ api_version = "2026-01"
   topics = [ "app/scopes_update" ]
   uri = "/webhooks/app/scopes_update"
 
-[access_scopes]
-# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "write_products"
-
-[auth]
-redirect_urls = [
-  "https://market-oracle.fly.dev/auth/callback",
-  "https://market-oracle.fly.dev/auth/shopify/callback",
-  "https://market-oracle.fly.dev/api/auth/callback"
-]
+[build]
+include_config_on_deploy = true
+automatically_update_urls_on_dev = true
