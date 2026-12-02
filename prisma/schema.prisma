@@ -76,6 +76,18 @@ model Analysis {
   @@index([shop, createdAt])
 }
 
+// Agentic Fit audit of a shop's catalog. `result` holds the full AgenticFitReport JSON.
+model AgenticAudit {
+  id              String   @id @default(uuid())
+  shop            String
+  readinessScore  Float
+  automationScore Float
+  result          String
+  createdAt       DateTime @default(now())
+
+  @@index([shop, createdAt])
+}
+
 // Keywords a shop wants re-checked. Added from a report ("Track keyword") or Settings → Alerts.
 model WatchedKeyword {
   id        String   @id @default(uuid())

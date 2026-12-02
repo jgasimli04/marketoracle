@@ -44,7 +44,9 @@ function Button({
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
+}: // App Bridge types add `variant?: "primary" | "breadcrumb"` to every <button> (for title-bar
+  // buttons). Drop it so it doesn't intersect with this component's own variants.
+  Omit<React.ComponentProps<"button">, "variant"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
   }) {

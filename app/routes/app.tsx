@@ -58,7 +58,8 @@ export default function App() {
   return (
     <ShopifyAppProvider embedded apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
+        <s-link href="/app">Market Analyze Outlook</s-link>
+        <s-link href="/app/agentic-fit">Agentic Fit</s-link>
         <s-link href="/app/history">History</s-link>
         <s-link href="/app/how-we-score">How we score</s-link>
         <s-link href="/app/settings">Settings</s-link>

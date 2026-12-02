@@ -385,6 +385,7 @@ export default function Oraken() {
             <MeshGradient tone={verdictTone} />
             <CardContent className="flex flex-col gap-6">
               <div className="grid max-w-[640px] gap-2">
+                <p className="text-sm font-semibold tracking-[0.08em] text-white/70 uppercase">Market Analyze Outlook</p>
                 <h1
                   id="mo-search-title"
                   className="text-[32px] leading-10 font-bold tracking-[-0.02em] text-balance sm:text-[40px] sm:leading-12"

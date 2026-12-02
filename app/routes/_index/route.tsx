@@ -19,18 +19,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { showForm: Boolean(login) };
 };
 
-const FEATURES = [
+const OFFERINGS = [
   {
-    title: "Price intelligence",
-    body: "See the price range, the suggested entry price and a 7-day forecast for any product.",
+    title: "Market Analyze Outlook",
+    body: "Read the market before you stock it.",
+    points: [
+      "Price range, suggested entry price and a 7-day forecast for any product.",
+      "Who sells, how concentrated the market is and how many reviews you need to compete.",
+      "Demand, news sentiment and tariff alerts combined into one call: enter, wait or avoid.",
+    ],
   },
   {
-    title: "Competition map",
-    body: "Know who sells, how concentrated the market is and how many reviews you need to compete.",
-  },
-  {
-    title: "A clear signal",
-    body: "Demand, news sentiment and tariff alerts combine into one call: enter, wait or avoid.",
+    title: "Agentic Fit",
+    body: "Get found by AI agents, and put them to work.",
+    points: [
+      "Agent readiness: whether AI shopping agents can find, understand and recommend your products.",
+      "A ranked fix list for descriptions, barcodes, categories, alt text, FAQs and policies.",
+      "Automation fit: which of support, catalog, merchandising and order work suits an AI agent.",
+    ],
   },
 ];
 
@@ -54,8 +60,9 @@ export default function App() {
               Read the market before you stock it.
             </h1>
             <p className="text-lg text-muted-foreground">
-              Oraken checks prices, sellers, search demand and the news for any product, then shows you the
-              evidence behind every call.
+              Oraken does two things for your store. Market Analyze Outlook checks prices, sellers, demand and the
+              news for any product. Agentic Fit shows how ready your catalog is for AI shopping agents, and where
+              agents can take work off your hands.
             </p>
 
             {showForm && (
@@ -83,17 +90,22 @@ export default function App() {
           </div>
         </section>
 
-        <ul className="grid gap-4 md:grid-cols-3">
-          {FEATURES.map((f) => (
+        <ul className="grid gap-4 md:grid-cols-2">
+          {OFFERINGS.map((f) => (
             <li key={f.title}>
               <Card className="h-full gap-3 bg-card/80 backdrop-blur">
                 <CardHeader>
                   <CardTitle className="text-xl tracking-[-0.01em]">
                     <h2>{f.title}</h2>
                   </CardTitle>
+                  <CardDescription className="text-base">{f.body}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription>{f.body}</CardDescription>
+                  <ul className="grid list-disc gap-2 pl-5 text-sm text-muted-foreground">
+                    {f.points.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
                 </CardContent>
               </Card>
             </li>
