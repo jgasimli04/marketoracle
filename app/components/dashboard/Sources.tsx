@@ -5,12 +5,10 @@
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { CircleAlert } from "lucide-react";
 import { DISCLAIMER, SOURCE_INFO } from "~/lib/report";
 import type { SourceCheck, SourceChecks, SourceKey } from "~/lib/report";
 import { cn } from "~/lib/utils";
-import { useReadOnly } from "./reportView";
 
 // ================================================
 // RELATIVE TIME
@@ -122,22 +120,9 @@ export function SourcesSummary({ sources }: { sources: SourceChecks }) {
 // CAVEATS
 // ================================================
 
-/** Path of the scoring explainer: in-app for merchants, public for shared reports. */
-export function useHowWeScorePath(): string {
-  return useReadOnly() ? "/how-we-score" : "/app/how-we-score";
-}
-
-/** "Signals, not guarantees. How we score" */
+/** "Signals, not guarantees." */
 export function Disclaimer({ className, children }: { className?: string; children?: ReactNode }) {
-  const to = useHowWeScorePath();
-  return (
-    <p className={cn("text-xs text-muted-foreground", className)}>
-      {children ?? DISCLAIMER}{" "}
-      <Link to={to} className="font-medium text-accent-text underline-offset-2 hover:underline">
-        How we score
-      </Link>
-    </p>
-  );
+  return <p className={cn("text-xs text-muted-foreground", className)}>{children ?? DISCLAIMER}</p>;
 }
 
 /** Sources that didn't answer and what that means for the verdict. Renders nothing when all answered. */

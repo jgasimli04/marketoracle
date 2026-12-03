@@ -207,8 +207,6 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 //perculators
-// The "How we score" page (app/components/dashboard/ScoringGuide.tsx) describes
-// these rules in plain words. Change both together.
 // Each calculator returns its score plus the arithmetic behind it, so the report
 // can show "Competition 38 = 22 sellers (−40), 45% on big marketplaces (−13)…".
 

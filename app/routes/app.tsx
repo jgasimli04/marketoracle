@@ -61,7 +61,6 @@ export default function App() {
         <s-link href="/app">Market Analyze Outlook</s-link>
         <s-link href="/app/agentic-fit">Agentic Fit</s-link>
         <s-link href="/app/history">History</s-link>
-        <s-link href="/app/how-we-score">How we score</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
       <Outlet />

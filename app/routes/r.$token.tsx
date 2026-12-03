@@ -70,11 +70,8 @@ export default function SharedReport() {
       </ReadOnlyContext.Provider>
 
       <p className="mt-8 text-xs text-muted-foreground">
-        Market data reflects listings and news at the time of analysis. Signals, not guarantees.{" "}
-        <a href="/how-we-score" className="font-medium text-accent-text hover:underline">
-          How we score
-        </a>
-        . Made with Oraken.
+        Market data reflects listings and news at the time of analysis. Signals, not guarantees. Made
+        with Oraken.
       </p>
     </Shell>
   );

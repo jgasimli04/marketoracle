@@ -9,7 +9,6 @@ const LINKS = [
   { to: "/app", label: "Market Outlook", end: true },
   { to: "/app/agentic-fit", label: "Agentic Fit", end: false },
   { to: "/app/history", label: "History", end: false },
-  { to: "/app/how-we-score", label: "How we score", end: false },
   { to: "/app/settings", label: "Settings", end: false },
 ];
 
