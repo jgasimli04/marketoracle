@@ -1,6 +1,6 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-client_id = "44e36eceb10325ce1485a3f0db6da4c4"
+client_id = "d1b0f4eaf8d0e70fc0b05c9aa4013c79"
 application_url = "https://example.com"
 embedded = true
 name = "market-oracle-v2"
